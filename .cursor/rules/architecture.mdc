@@ -1,0 +1,31 @@
+---
+description: Sun-Bleached Resort architecture and engineering rules (mirrors CLAUDE.md and ARCHITECTURE.md)
+globs: src/**/*.luau
+alwaysApply: true
+---
+
+# Sun-Bleached Resort rules
+
+CLAUDE.md in the repo root is the primary spec. ARCHITECTURE.md describes the current structure. If they conflict, CLAUDE.md wins.
+
+## Code
+- Every Luau file starts with `--!strict` and a 2-line header comment, and stays under 300 lines.
+- Shared code lives in `src/shared` (ReplicatedStorage.Shared), server code in `src/server/Services`, client code in `src/client`.
+- Get remotes only from `ReplicatedStorage.Shared.Remotes`. Never call `Instance.new("RemoteEvent")` anywhere else.
+- Client → server remotes send a `requestId` first. The client resends with the same id, and the server replays via `RequestGuard`.
+- The server validates hits, ownership, loot, extraction and purchases. The client only does input and feedback.
+- Anything that grants rewards must not yield between its check and its write. Settle each `raidId` exactly once.
+- Kit stats, loot odds and pouch size are identical for every player and never sold.
+
+## Design guardrails
+- Raid 1 protects everything, raid 2 makes risk opt-in, and raid 3+ loses unsecured contraband on death.
+- Pier 3 is revealed by 60s (currently 50s). The kit auto-picks at 15s.
+- Cosmetics only after 2 successful extracts.
+- Rescue orange is only for exits, always paired with a boat symbol. Combat UI stays quiet and thumb-sized (≥64px). No neon panels and no constant motion.
+- Every action has both a touch button and a keyboard key.
+- Pair every audio cue with visible feedback. The clasp click plays on hand contact, the pouch snap on confirmed storage.
+
+## Working style
+- Make one focused change, run local checks, and inspect failures.
+- Add a regression test for each fixed bug.
+- Never claim a playtest that wasn't run.
