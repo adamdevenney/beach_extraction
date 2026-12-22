@@ -6,9 +6,9 @@ GDD.md governs design and CLAUDE.md governs working rules. This file describes w
 
 | Source | Studio location | Contents |
 |---|---|---|
-| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig` |
+| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/SpawnConfig` |
 | `src/server` | `ServerScriptService.Server` (Script) | `init.server.luau`, `Services/*` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView` |
 | `tests` | `ServerStorage.Tests` | Test runner and `*.spec` modules. Never replicated to players |
 
 The client is nested under `Client`. A folder containing `init.client.luau` becomes a LocalScript, and `StarterPlayerScripts` itself can't be turned into one.
@@ -29,13 +29,15 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **CharacterService**: loads, places and removes raid characters. Players outside a raid have no character.
 - **Inventory**: one player's stash, loadout and active raid items. Every ownership change goes through it.
 - **Settlement**: pure rules that turn a raid inventory and an outcome into kept, banked and lost items.
-- **LootService**: suitcase claims and the insurance request.
+- **LootService**: contents of each shared raid, claims and the insurance request.
+- **LootWorld**, **SpawnWorld**: read containers and arrival points from the map. They hold no rules.
+- **SpawnService**: scores and reserves arrival points.
 - **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
-The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
+The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
 
 ## Raid flow (per player)
 
@@ -50,7 +52,7 @@ Joining enters `Yacht`; nothing deploys automatically. Deploy is available once 
 
 | Time | Event | GDD target |
 |---|---|---|
-| 0s | Spawn at `Spawns.Beach`, facing `Landmarks.Yacht` | spawn facing the yacht |
+| 0s | First raid: spawn at `Spawns.Beach`, facing `Landmarks.Yacht` | spawn facing the yacht |
 | ~35s | Coral suitcase gives the gold watch on raid 1 | watch by 35s (depends on level layout) |
 | ~45s | One tap insures it | insured by 45s (depends on level layout) |
 | 50s | Pier 3 marker revealed | by 60s |
@@ -72,11 +74,32 @@ Each server runs one raid at a time. `RaidCycle` owns it and knows players only 
 
 - **Clock.** Every check compares `workspace:GetServerTimeNow()` with a fixed deadline that never moves. A late check fires each missed event once, in order. Other systems subscribe with `RaidCycle.on(eventId, handler)`.
 - **Admission.** Deploy holds a place before it saves anything, so at most 12 players are deploying or in play. A failed deployment gives its place back. A player admitted in time may arrive after deployment closes. Anyone who was in play cannot enter the same raid again, even by rejoining the server.
-- **End.** The raid ends when nobody is deploying or in play, which may be early. Shared suitcases reset and a new raid with a new id waits for its first player. Anything still holding the old id is ignored. Saves that are still retrying belong to the player, so they do not hold up the next raid.
+- **End.** The raid ends when nobody is deploying or in play, which may be early. Containers refill and a new raid with a new id waits for its first player. Anything still holding the old id is ignored. Saves that are still retrying belong to the player, so they do not hold up the next raid.
 - **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and last seen at the pier. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
 - **Clients.** The raid is part of `RaidStateUpdated`, so new arrivals get the current deadline. The countdown runs locally. `RaidEvent` is sent once per event to players in play. Yacht players are told only when admission changes.
 
 For reserved servers, matchmaking would replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
+
+## Arrival points
+
+`SpawnConfig` holds every distance and weight. The map has 9 points: `Spawns.Beach` and 8 parts tagged `SpawnPoint`.
+
+- **Never used:** within 45 studs of an opponent or of another held point, within 70 studs of an opponent who has a clear view, within 120 studs of the extraction, blocked or without ground, or used in the last 10s.
+- **Preferred:** far from opponents and the extraction, unseen, near loot and not used recently, plus a small random share.
+- **Reservations.** `SpawnService.reserve` never yields, so simultaneous deployments get different points. The point is held until the player arrives, leaves or fails to deploy, and is checked again once the character has loaded.
+- **Nowhere safe.** Deployment retries every second for 12s, then returns the player to the yacht with everything restored (`NoSafeSpawn`). It never lowers the safety limits.
+- **Beginners** (`raidsStarted == 0`) get the beach facing the yacht. If it is unsafe, they get the safe point nearest their suitcase.
+- **Routes** to loot and to the extraction are checked by pathfinding when the map is built, not at runtime.
+- **Squads.** The caller supplies the list of opponents, so squad members can be left out of it later. Placing a squad together still needs a group reservation.
+
+## Loot
+
+28 shared containers: Beach 4, BeachClub 5, Reception 4, Hotel 5, Maintenance 5, Marina 5. Each always holds one item, whatever the population. `LootTable` rolls a rarity first (base 55/27/12/5/1, with overrides per location), then an item of that rarity from the location's pool of the 19 valuables. A rarity missing from a pool has no chance there.
+
+- **Contents** are rolled on the server from a private seed, on the first valid request of each shared raid. They are sent to nobody until claimed, and unclaimed loot is never saved.
+- **Claims.** `OpenContainer` carries only a container id and the `raidId`. The server checks the phase, the shared raid, the `raidId`, the container, distance and life, then adds the item before marking the container as claimed. A full bag uses nothing up.
+- **Opened containers** lose their lid and prompt on the server, so every client sees it. They refill when the shared raid ends.
+- **Starter suitcase.** The coral suitcase holds one gold watch for each player's first raid only, tracked by the saved `raidsStarted`. Reaching the arrival point uses up that raid, so a player who dies or leaves without opening it does not get another. A failed deployment does not count.
 
 ## Items and ownership
 
@@ -91,7 +114,7 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 - `Inventory.beginRaid` moves the loadout out of the stash, so an item is never in both places. The stash is uncapped.
 - Insurance is a mark on one carried item, so replacing it moves nothing. A nil uid insures the most valuable eligible item.
 - The choice is saved in the raid reservation before the player sees it confirmed. Until then the previous item stays protected. Changes are limited to one every 2s, and an unchanged choice writes nothing.
-- A full bag rejects the find and leaves the suitcase unclaimed.
+- A full bag rejects the find and leaves the container unclaimed.
 - `Inventory.selectLoadout` has no remote or screen yet, because players cannot obtain personal equipment yet.
 
 ## Settlement
@@ -109,7 +132,7 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 ## Payout safety
 
 1. Transport: `RequestGuard` replays results for repeated `requestId`s.
-2. Items: each `uid` is created once on the server. Each suitcase claim key pays once (per raid if instanced, per shared raid if shared).
+2. Items: each `uid` is created once on the server. Each container pays once per shared raid, and the starter suitcase once per player.
 3. Raids: `Inventory.settle` needs the active `raidId` and clears the raid. The first of extraction, death, the deadline or shutdown wins; later calls do nothing.
 4. Saves: the items, statistics and settled raid id change in one write. A raid id that has settled cannot start or settle again.
 
@@ -180,14 +203,16 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry` and `Boarding` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Loot` and `Spawn` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
 ## Studio contract
 
 - `workspace.Spawns.Beach`, `workspace.Landmarks.Yacht`, `workspace.Extracts.Pier3`: any Part or Model.
-- Suitcases are tagged `CoralSuitcase`, with string attribute `SuitcaseId` and a `ProximityPrompt` inside. The beach suitcase sets `Instanced = true`.
+- `workspace.Spawns.*` parts tagged `SpawnPoint`, with string attributes `SpawnId` and `Area`. The front face is where the player looks.
+- Containers tagged `LootContainer`, with string attributes `ContainerId` (unique) and `Location` (a `LootTable` pool), a `ProximityPrompt` inside and an optional `Lid` part.
+- The starter suitcase is tagged `CoralSuitcase`, with string attribute `SuitcaseId` and a `ProximityPrompt` inside.
 - Optional sounds: `SoundService.RaidCues.ClaspClick`, `SoundService.RaidCues.PouchSnap`.
 - The blockout builder in `tools/blockout` (outside the Rojo runtime project) generates all of the above, plus the level geometry. To rebuild it, see `tools/README.md`.
 
@@ -195,6 +220,7 @@ Studio playtests save to `Profiles_Studio`. To use a separate profile, set the s
 
 - A production data store, and a stash screen. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
+- Squad spawning. Loot amounts that scale with population.
 - Weather, disaster effects, further exits, matchmaking and teleporting. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, stash and loadout screens, occupation choice, crew, repairs, the shop.

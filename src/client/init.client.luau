@@ -5,7 +5,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local HttpService = game:GetService("HttpService")
 local SoundService = game:GetService("SoundService")
 local GuiService = game:GetService("GuiService")
@@ -18,6 +17,7 @@ local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConf
 
 local Controllers = script:WaitForChild("Controllers")
 local HudView = require(Controllers:WaitForChild("HudView"))
+local LootView = require(Controllers:WaitForChild("LootView"))
 local CameraView = require(Controllers:WaitForChild("CameraView"))
 local BagView = require(Controllers:WaitForChild("BagView"))
 local Messages = require(Controllers:WaitForChild("Messages"))
@@ -122,6 +122,7 @@ local function render()
 	end
 	GuiService.TouchControlsEnabled = inRaid
 	showClock(if inRaid and s and s.cycle then s.cycle.endsAt else nil)
+	LootView.showStarter(inRaid and s ~= nil and s.starterAvailable)
 	local inventory = if inRaid and s then s.inventory else nil
 	bagButton.Visible = inventory ~= nil
 	insureButton.Visible = false
@@ -195,7 +196,7 @@ Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRa
 		if result.ok and result.action == "InsureItem" and result.reason == nil then
 			cue("PouchSnap") -- only once the server confirms
 			showToast("Item insured")
-		elseif result.ok and result.action == "LootSuitcase" then
+		elseif result.ok and result.action == "OpenContainer" then
 			local items = if newState.inventory then newState.inventory.items else {}
 			local newest = items[#items]
 			showToast(if newest then `Found: {Items.get(newest.itemId).displayName}` else "Opened")
@@ -278,16 +279,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 end)
 
--- Suitcases use ProximityPrompts, which already handle touch taps and the E key.
-ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
-	local node: Instance? = prompt.Parent
-	while node and node ~= workspace and node:GetAttribute("SuitcaseId") == nil do
-		node = node.Parent
-	end
-	local suitcaseId = if node then node:GetAttribute("SuitcaseId") else nil
-	if type(suitcaseId) == "string" then
+LootView.start(function(containerId: string)
+	if state then
 		cue("ClaspClick") -- on hand contact, before the server answers
-		send(Remotes.LootSuitcase, "LootSuitcase", suitcaseId)
+		send(Remotes.OpenContainer, "OpenContainer", containerId, state.raidId)
 	end
 end)
 

@@ -14,6 +14,7 @@ local ProfileService = require(script.Parent.ProfileService)
 local RaidCycle = require(script.Parent.RaidCycle)
 local RaidStates = require(script.Parent.RaidStates)
 local RequestGuard = require(script.Parent.RequestGuard)
+local SpawnService = require(script.Parent.SpawnService)
 local WorldQuery = require(script.Parent.WorldQuery)
 
 local RESAVE_SECONDS = 5
@@ -29,6 +30,7 @@ local connections: { [Player]: { RBXScriptConnection } } = {}
 local departure = Departure.new(Clock.wait)
 
 function RaidExit.leaveWorld(player: Player)
+	SpawnService.release(player.UserId)
 	for _, connection in connections[player] or {} do
 		connection:Disconnect()
 	end

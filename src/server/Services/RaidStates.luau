@@ -26,6 +26,7 @@ function RaidStates.new(phase: Types.RaidPhase): Types.PlayerRaidState
 		profile = "Loading",
 		occupation = Occupations.DEFAULT,
 		inventory = nil,
+		starterAvailable = false,
 		pierRevealed = false,
 		raidStartedAt = 0,
 		boardingEndsAt = nil,

@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
+local SpawnConfig = require(Shared:WaitForChild("Configs"):WaitForChild("SpawnConfig"))
 local CharacterService = require(script.Parent.CharacterService)
 local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
@@ -19,6 +20,8 @@ local RaidCycle = require(script.Parent.RaidCycle)
 local RaidExit = require(script.Parent.RaidExit)
 local RaidStates = require(script.Parent.RaidStates)
 local RequestGuard = require(script.Parent.RequestGuard)
+local SpawnService = require(script.Parent.SpawnService)
+local SpawnWorld = require(script.Parent.SpawnWorld)
 local WorldQuery = require(script.Parent.WorldQuery)
 
 local DEPLOY_TIMEOUT_SECONDS = 20 -- covers saving the reservation and loading the character
@@ -100,7 +103,7 @@ local function completeExtract(player: Player, raidId: string)
 	end
 end
 
-local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason: string)
+local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason: string, shown: string?)
 	if states[player] ~= state or state.phase ~= "Deploying" then
 		return
 	end
@@ -111,7 +114,7 @@ local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason:
 		Profile.settle(profile, state.raidId, "DeployFailed")
 		task.spawn(ProfileService.commit, player)
 	end
-	enterYacht(player, { requestId = "", action = "Deploy", ok = false, reason = "DeployFailed" })
+	enterYacht(player, { requestId = "", action = "Deploy", ok = false, reason = shown or "DeployFailed" })
 end
 
 local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
@@ -123,13 +126,44 @@ local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid:
 		abortDeploy(player, state, "the raid ended before the player arrived")
 		return
 	end
+	SpawnService.arrived(player.UserId)
 	RaidExit.watch(player, state, humanoid)
 	profile.raidsStarted += 1
 	state.raidNumber = profile.raidsStarted
+	state.starterAvailable = state.raidNumber == 1
 	state.raidStartedAt = Clock.synced()
 	state.phase = "Looting"
 	Clock.delay(RaidConfig.PIER_REVEAL_SECONDS, revealPier, player, state.raidId)
 	push(player, nil)
+end
+
+local function requestSpawn(player: Player): SpawnWorld.Spot?
+	local profile = ProfileService.get(player)
+	local enemies = {}
+	for other, otherState in states do
+		local root = if other ~= player and RaidStates.isInPlay(otherState) then WorldQuery.root(other) else nil
+		if root then
+			table.insert(enemies, root.Position)
+		end
+	end
+	return SpawnService.reserve({
+		userId = player.UserId,
+		enemies = enemies,
+		beginner = profile ~= nil and profile.raidsStarted == 0,
+	})
+end
+
+-- Yields while nowhere is safe. Players move on quickly, so a short wait usually frees a place.
+local function waitForSpawn(player: Player, state: Types.PlayerRaidState): SpawnWorld.Spot?
+	local giveUpAt = Clock.time() + SpawnConfig.WAIT_SECONDS
+	while states[player] == state do
+		local spot = requestSpawn(player)
+		if spot or Clock.time() >= giveUpAt then
+			return spot
+		end
+		Clock.wait(SpawnConfig.RETRY_SECONDS)
+	end
+	return nil
 end
 
 local function deploy(player: Player, state: Types.PlayerRaidState)
@@ -140,6 +174,10 @@ local function deploy(player: Player, state: Types.PlayerRaidState)
 	elseif states[player] ~= state then
 		return
 	end
+	if not waitForSpawn(player, state) then
+		abortDeploy(player, state, "nowhere is safe to arrive", "NoSafeSpawn")
+		return
+	end
 	local loaded, err = CharacterService.load(player)
 	local current = states[player]
 	if current ~= state then
@@ -148,11 +186,16 @@ local function deploy(player: Player, state: Types.PlayerRaidState)
 		end
 		return
 	end
-	local humanoid = if loaded then CharacterService.prepare(player, state.occupation) else nil
+	local spot = requestSpawn(player) -- opponents may have moved while the character loaded
+	if not spot then
+		abortDeploy(player, state, "the arrival point became unsafe", "NoSafeSpawn")
+		return
+	end
+	local humanoid = if loaded then CharacterService.prepare(player, state.occupation, spot.cframe) else nil
 	if humanoid then
 		beginRaid(player, state, humanoid)
 	else
-		abortDeploy(player, state, err or "no living character or no Spawns.Beach")
+		abortDeploy(player, state, err or "no living character")
 	end
 end
 

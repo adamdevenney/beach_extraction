@@ -69,9 +69,8 @@ local function buildSuitcase(model: Model)
 	Kit.box(suitcase, "Handle", SUITCASE_AT.X - 0.4, top + 1.8, SUITCASE_AT.Z - 0.15, SUITCASE_AT.X + 0.4, top + 2.1, SUITCASE_AT.Z + 0.15, S.Petrol)
 	Kit.box(suitcase, "Clasp", SUITCASE_AT.X - 0.6, top + 1.2, SUITCASE_AT.Z - 0.5, SUITCASE_AT.X + 0.6, top + 1.4, SUITCASE_AT.Z - 0.45, { color = Color3.fromRGB(212, 175, 90), collide = false, query = false })
 	suitcase.PrimaryPart = body
-	-- Studio contract (LootService.luau): tag, SuitcaseId, Instanced, ProximityPrompt inside.
+	-- Studio contract (LootWorld.luau): tag, SuitcaseId, ProximityPrompt inside.
 	suitcase:SetAttribute("SuitcaseId", SUITCASE_ID)
-	suitcase:SetAttribute("Instanced", true)
 	CollectionService:AddTag(suitcase, "CoralSuitcase")
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Open"

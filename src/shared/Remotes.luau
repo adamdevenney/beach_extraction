@@ -23,7 +23,7 @@ end
 local Remotes = {
 	-- Client -> server. First argument is always a requestId string, reused on retry.
 	Deploy = resolve("Deploy"), -- (requestId)
-	LootSuitcase = resolve("LootSuitcase"), -- (requestId, suitcaseId)
+	OpenContainer = resolve("OpenContainer"), -- (requestId, containerId, raidId) raidId rejects requests from an earlier raid
 	InsureItem = resolve("InsureItem"), -- (requestId, itemUid?) nil = one-tap: most valuable eligible item
 	StartExtract = resolve("StartExtract"), -- (requestId)
 	ReturnToYacht = resolve("ReturnToYacht"), -- (requestId) leave the results screen

@@ -23,6 +23,7 @@ Launch with one destination. Keep the existing hotel, beach, pool, service corri
 |---|---|
 | Population | 1–12 players, squads of 1–3. Prefer solo opponents for solos when population permits. |
 | Start | Fresh timed instance with a 90-second deployment window from the first arrival. Nobody re-enters a raid they have finished. Start with one player. No full-lobby requirement. |
+| Arrival | Spread players over the resort, out of sight of opponents and away from the exit. Never arrive in danger: wait, or return to the yacht with nothing lost. A first raid starts on the beach when it is safe. |
 | Party | Choose a destination as a squad. Spawn together, away from hostile sightlines. Friendly fire off. Teammates can revive downed players before elimination. |
 | Duration | 8 minutes for a full raid, shared by everyone in it. Joining, leaving and dying never change the deadline. Anyone not aboard at zero misses the boat, with the same losses as death. Allow an early first escape in 2–4 minutes. |
 | Finish | Resolve each player independently. Show kept, lost and banked items immediately. Offer redeploy, yacht or optional squad spectating. |
@@ -39,6 +40,7 @@ Keep the geography learnable. Vary loot, patrols, accessible rooms and exit avai
 - Yacht stash stays safe. On deployment, reserve only the selected items for that raid. Show what is at risk before leaving.
 - Everyone gets one free insured slot. The player chooses its contents. On death, disconnect, server shutdown or crash, keep the last item confirmed as insured. On death or disconnect, lose unsecured carried gear and loot. Retire the old staged loss rules. Use the free kit and tutorial watch to soften the first loss.
 - Free kit always available without cooldown. Trial contents are a pistol, two spare magazines, knife, bandage and six-slot bag. No armour. Loaned items cannot be sold, traded, insured or banked. Return them at raid end. Keep scavenged items on successful extraction.
+- Loot is shared and contested. One player gets each item, and everyone sees an opened container. Loot is fresh every raid. Only the first-raid gold watch is personal: it cannot be stolen, and it is offered once.
 - Settle each raid once per player. Repeated boarding, retries and reconnects cannot issue a second reward. Distinguish a failed transfer from a confirmed death. Restore reserved gear if deployment never starts. Decide disconnect grace and timeout rules before live testing.
 
 ## 5. Combat and equipment
@@ -51,6 +53,7 @@ Acquire gear by scavenging, crafting and buying from traders. Trade protection f
 
 ## 6. Progression and economy
 
+- Loot has five rarities: Common 55, Uncommon 27, Rare 12, Epic 5, Legendary 1. Locations adjust these and have their own themed items. Odds are the same for everyone. Salvage values are provisional.
 - Earn salvage for equipment and upgrades. Keep premium currency cosmetic-only. Level milestones, trader reputation and contracts unlock destinations. Harder maps offer rarer components and tougher encounters. Keep useful exclusive materials in the resort.
 - Offer achievements, personal stats, active-play milestones, daily gifts and weekly objectives. Let rewards accumulate off-screen. Avoid punishing missed days. Use group rewards and codes for cosmetics.
 - Show offers after two successful extracts. Sell outfits, weapon finishes, poses, boat liveries and yacht décor. No paid rescues, combat supplies, extra insurance, salvage multipliers, paid spins or extra votes.

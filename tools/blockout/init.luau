@@ -14,6 +14,7 @@ local HotelUpper = require(script.HotelUpper)
 local Plaza = require(script.Plaza)
 local Service = require(script.Service)
 local Marina = require(script.Marina)
+local Placement = require(script.Placement)
 local Validate = require(script.Validate)
 
 local ResortBlockout = {}
@@ -67,6 +68,10 @@ function ResortBlockout.clear(): number
 			end
 		end
 	end
+	local spawns = workspace:FindFirstChild("Spawns")
+	if spawns then
+		Placement.clear(spawns, nil)
+	end
 	return removed
 end
 
@@ -106,6 +111,7 @@ local function construct(): Model
 	Service.build(ctx)
 	Marina.build(ctx)
 	root.Parent = workspace
+	Placement.build(ctx.spawns, root)
 
 	local yacht = ctx.landmarks:FindFirstChild("Yacht")
 	if yacht and yacht:IsA("Model") then
@@ -138,6 +144,9 @@ function ResortBlockout.validate(): number
 	end
 	local parts, solid = count(roots)
 	local report = Validate.run(roots)
+	local passed, issues = Placement.validate()
+	table.move(passed, 1, #passed, #report.passed + 1, report.passed)
+	table.move(issues, 1, #issues, #report.issues + 1, report.issues)
 	print(`[ResortBlockout] {parts} parts ({solid} collidable)`)
 	for _, line in report.passed do
 		print(`[ResortBlockout] ok  {line}`)
@@ -159,6 +168,19 @@ function ResortBlockout.build(): number
 	end
 	if not ok then
 		error(`[ResortBlockout] build failed: {err}`)
+	end
+	return ResortBlockout.validate()
+end
+
+-- Rebuilds only the arrival points and loot containers. Yields while it checks that each can be reached.
+function ResortBlockout.place(): number
+	assert(not RunService:IsRunning(), "[ResortBlockout] stop the playtest: place runs in edit mode")
+	local root = workspace:FindFirstChild("ResortBlockout")
+	assert(root and isGenerated(root), "[ResortBlockout] build the resort first")
+	local recording = ChangeHistoryService:TryBeginRecording("ResortBlockout placement")
+	Placement.build(container("Spawns"), root)
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
 	end
 	return ResortBlockout.validate()
 end

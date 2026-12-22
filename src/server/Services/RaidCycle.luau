@@ -168,6 +168,10 @@ function RaidCycle.leave(userId: number, cycleId: string?)
 	endIfEmpty(current)
 end
 
+function RaidCycle.isActive(userId: number, cycleId: string): boolean
+	return current.id == cycleId and current.members[userId] == "Active"
+end
+
 -- Nil when that raid has not started or is no longer the current one.
 function RaidCycle.endsAt(cycleId: string?): number?
 	return if current.id == cycleId then current.endsAt else nil

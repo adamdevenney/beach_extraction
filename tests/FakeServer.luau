@@ -65,7 +65,10 @@ function FakeServer.new(store: any)
 		player.alive, player.characterGone = true, false
 		return true, nil
 	end
-	CharacterService.prepare = humanoid
+	CharacterService.prepare = function(player, _, cframe)
+		player.Position = cframe.Position
+		return humanoid(player)
+	end
 	CharacterService.remove = function() end
 	local WorldQuery = require(modules.WorldQuery) :: any
 	WorldQuery.position = function()
@@ -78,8 +81,39 @@ function FakeServer.new(store: any)
 	WorldQuery.isNear = function(root)
 		return root ~= nil and root.atPier
 	end
-	WorldQuery.isAliveNear = function(player)
-		return player.alive and player.atPier and not player.characterGone
+	WorldQuery.isAliveNear = function(player, target, radius)
+		local near = if target == Vector3.zero then player.atPier else (player.Position - target).Magnitude <= radius
+		return player.alive and near and not player.characterGone
+	end
+
+	-- A line of arrival points far apart, and one container of each kind of place. Tests may replace either list.
+	local spots: { any } = {}
+	for i = 1, 16 do
+		table.insert(spots, { id = `Spot{i}`, area = "Test", cframe = CFrame.new(200 + i * 100, 0, 0), clear = true })
+	end
+	local containers: { any } = {}
+	for i, location in { "Beach", "BeachClub", "Reception", "Hotel", "Maintenance", "Marina" } do
+		table.insert(containers, { id = location, location = location, position = Vector3.new(0, 0, i * 100), opened = false })
+	end
+	local SpawnWorld = require(modules.SpawnWorld) :: any
+	SpawnWorld.spots = function()
+		return spots
+	end
+	SpawnWorld.isClear = function(spot)
+		return spot.clear
+	end
+	SpawnWorld.canSee = function()
+		return false
+	end
+	local LootWorld = require(modules.LootWorld) :: any
+	LootWorld.containers = function()
+		return containers
+	end
+	LootWorld.starter = function()
+		return { id = "Starter", position = Vector3.new(0, 0, -100) }
+	end
+	LootWorld.setOpened = function(container, opened)
+		container.opened = opened
 	end
 
 	local RaidStates = require(modules.RaidStates) :: any
@@ -108,6 +142,10 @@ function FakeServer.new(store: any)
 		exit = RaidExit,
 		cycle = require(modules.RaidCycle) :: any,
 		characters = CharacterService,
+		spawns = require(modules.SpawnService) :: any,
+		spawnWorld = SpawnWorld,
+		spots = spots,
+		containers = containers,
 		events = events, -- every timeline event sent to a client
 		loot = require(modules.LootService) :: any,
 		guard = require(modules.RequestGuard) :: any,
@@ -145,6 +183,28 @@ function FakeServer.new(store: any)
 		store.advance(0)
 		assert(server.state(player).phase == "Looting", `expected Looting, got {server.state(player).phase}`)
 		return player, knife.uid
+	end
+
+	-- Walks to a container and opens it.
+	function server.open(player: any, id: string, raidId: string?): (boolean, string?)
+		player.Position = Vector3.new(0, 0, -100)
+		for _, container in containers do
+			if container.id == id then
+				player.Position = container.position
+			end
+		end
+		local state = server.state(player)
+		return server.loot.openContainer(player, state, id, raidId or state.raidId)
+	end
+
+	function server.items(player: any): { any }
+		local found = {}
+		for _, item in ProfileService.get(player).holdings.raid.inventory.items do
+			if item.ownership == "Scavenged" then
+				table.insert(found, item)
+			end
+		end
+		return found
 	end
 
 	function server.find(player: any, itemId: string): string

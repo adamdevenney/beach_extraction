@@ -1,8 +1,7 @@
 --!strict
--- LootService.luau: coral suitcase loot and the insurance request.
--- Server-authoritative: checks distance, phase, bag space and claims. Each suitcase pays out once.
+-- LootService.luau: who gets what from loot containers, and the insurance request.
+-- Server-authoritative. Contents are rolled once per shared raid and never sent to clients until claimed.
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -11,7 +10,9 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local LootTable = require(Shared:WaitForChild("Configs"):WaitForChild("LootTable"))
 local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
+local LootWorld = require(script.Parent.LootWorld)
 local ProfileService = require(script.Parent.ProfileService)
+local RaidCycle = require(script.Parent.RaidCycle)
 local RequestGuard = require(script.Parent.RequestGuard)
 local WorldQuery = require(script.Parent.WorldQuery)
 
@@ -20,62 +21,82 @@ export type Deps = {
 	push: (Player, Types.ActionResult?) -> (),
 }
 
--- Studio contract: tag each suitcase (Part or Model) "CoralSuitcase" and give it a string attribute
--- SuitcaseId. Set the boolean attribute Instanced = true on the beach suitcase so each player gets their own.
-local SUITCASE_TAG = "CoralSuitcase"
+type Slot = { container: LootWorld.Container, itemId: string, claimedBy: number? }
+
 local MAX_LOOT_DISTANCE = 12
 local MAX_ID_LENGTH = 64
 local INSURE_COOLDOWN_SECONDS = 2 -- each change is a data store write
 
 local LootService = {}
 
-local rng = Random.new()
-local worldRound = 1
-local claims: { [string]: number } = {} -- claim key -> UserId of the player who opened it
+local seeds = Random.new()
+local world: { cycleId: string, slots: { [string]: Slot } }? = nil
 local insuredAt: { [string]: number } = {} -- raidId -> time of the last insurance write
 local pushState: (Player, Types.ActionResult?) -> () = function() end
 
-local function findSuitcase(suitcaseId: string): (Vector3?, boolean)
-	for _, inst in CollectionService:GetTagged(SUITCASE_TAG) do
-		if inst:GetAttribute("SuitcaseId") == suitcaseId and inst:IsA("PVInstance") then
-			return (inst :: PVInstance):GetPivot().Position, inst:GetAttribute("Instanced") == true
-		end
+function LootService.generate(containers: { LootWorld.Container }, seed: number): { [string]: Slot }
+	local rng = Random.new(seed)
+	local slots: { [string]: Slot } = {}
+	for _, container in containers do
+		slots[container.id] = { container = container, itemId = LootTable.roll(container.location, rng), claimedBy = nil }
 	end
-	return nil, false
+	return slots
 end
 
--- Opens a suitcase for this player. Does not yield, so two clients cannot both claim the same key.
-function LootService.lootSuitcase(player: Player, state: Types.PlayerRaidState, suitcaseId: unknown): (boolean, string?)
-	if state.phase ~= "Looting" then
-		return false, "NotLooting"
+-- The seed must stay private and unrelated to the cycle id, which clients can see.
+local function slotsFor(cycleId: string): { [string]: Slot }
+	if world and world.cycleId == cycleId then
+		return world.slots
 	end
-	if type(suitcaseId) ~= "string" or #suitcaseId == 0 or #suitcaseId > MAX_ID_LENGTH then
-		return false, "BadSuitcase"
-	end
-	local position, instanced = findSuitcase(suitcaseId)
-	if not position then
-		return false, "BadSuitcase"
-	end
-	if not WorldQuery.isAliveNear(player, position, MAX_LOOT_DISTANCE) then
-		return false, "TooFar"
-	end
+	local slots = LootService.generate(LootWorld.containers(), seeds:NextInteger(1, 2 ^ 31))
+	world = { cycleId = cycleId, slots = slots }
+	return slots
+end
 
-	local key = if instanced then `{state.raidId}:{suitcaseId}` else `world{worldRound}:{suitcaseId}`
-	local claimedBy = claims[key]
-	if claimedBy then
-		return false, if claimedBy == player.UserId then "AlreadyLooted" else "TakenByOther"
+-- Does not yield, so two players cannot both claim one container. Nothing is used up unless the item is received.
+function LootService.openContainer(
+	player: Player,
+	state: Types.PlayerRaidState,
+	containerId: unknown,
+	raidId: unknown
+): (boolean, string?)
+	local cycleId = state.cycleId
+	if state.phase ~= "Looting" or not cycleId or not RaidCycle.isActive(player.UserId, cycleId) then
+		return false, "NotLooting"
+	elseif raidId ~= state.raidId then
+		return false, "OldRaid" -- sent during an earlier raid
+	elseif type(containerId) ~= "string" or #containerId == 0 or #containerId > MAX_ID_LENGTH then
+		return false, "BadContainer"
+	end
+	local starter = LootWorld.starter()
+	local personal = starter ~= nil and starter.id == containerId
+	local slot = if personal then nil else slotsFor(cycleId)[containerId]
+	local position = if slot then slot.container.position elseif personal and starter then starter.position else nil
+	if not position then
+		return false, "BadContainer"
+	elseif not WorldQuery.isAliveNear(player, position, MAX_LOOT_DISTANCE) then
+		return false, "TooFar"
+	elseif personal and not state.starterAvailable then
+		return false, "AlreadyLooted"
+	elseif slot and slot.claimedBy then
+		return false, if slot.claimedBy == player.UserId then "AlreadyLooted" else "TakenByOther"
 	end
 
 	local profile = ProfileService.get(player)
 	if not profile then
 		return false, "ProfileNotReady"
 	end
-	local item = Inventory.create(LootTable.rollCoralSuitcase(state.raidNumber, rng), "Scavenged")
+	local item = Inventory.create(if slot then slot.itemId else LootTable.STARTER_ITEM, "Scavenged")
 	local added, reason = Inventory.addFind(profile.holdings, item)
 	if not added then
-		return false, reason -- the suitcase stays unclaimed, so nothing is destroyed when the bag is full
+		return false, reason
 	end
-	claims[key] = player.UserId
+	if slot then
+		slot.claimedBy = player.UserId
+		LootWorld.setOpened(slot.container, true)
+	else
+		state.starterAvailable = false
+	end
 	return true, nil
 end
 
@@ -111,36 +132,28 @@ function LootService.insureItem(player: Player, state: Types.PlayerRaidState, it
 	return ok, reason
 end
 
--- Drops per-raid records when a raid settles so the tables do not grow forever.
+-- Drops the per-raid record when a raid settles so the table does not grow forever.
 function LootService.forgetRaid(raidId: string)
 	insuredAt[raidId] = nil
-	local prefix = raidId .. ":"
-	for key in claims do
-		if string.sub(key, 1, #prefix) == prefix then
-			claims[key] = nil
-		end
-	end
 end
 
--- Respawns shared (non-instanced) suitcases for everyone, once the raid they belonged to has ended.
+-- Closes every container once the raid it was opened in has ended. The next raid rolls new contents.
 function LootService.resetWorld()
-	worldRound += 1
-	for key in claims do
-		if string.sub(key, 1, 5) == "world" then
-			claims[key] = nil
-		end
+	world = nil
+	for _, container in LootWorld.containers() do
+		LootWorld.setOpened(container, false)
 	end
 end
 
 function LootService.start(deps: Deps)
 	pushState = deps.push
-	Remotes.LootSuitcase.OnServerEvent:Connect(function(player: Player, requestId: unknown, suitcaseId: unknown)
-		RequestGuard.run(player, requestId, "LootSuitcase", deps.push, function()
+	Remotes.OpenContainer.OnServerEvent:Connect(function(player: Player, requestId: unknown, containerId: unknown, raidId: unknown)
+		RequestGuard.run(player, requestId, "OpenContainer", deps.push, function()
 			local state = deps.getState(player)
 			if not state then
 				return false, "NoRaid"
 			end
-			return LootService.lootSuitcase(player, state, suitcaseId)
+			return LootService.openContainer(player, state, containerId, raidId)
 		end)
 	end)
 

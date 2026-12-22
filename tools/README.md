@@ -30,26 +30,29 @@ Studio MCP alternative to the drag in step 2: copy the `.rbxm` into Studio's `co
 `execute_luau` (Edit) use `game:GetObjects("rbxasset://ResortBlockout.rbxm")[1]` and parent it to `ServerStorage`
 (destroy any older copy first). Delete the copied file from `content` afterwards.
 
-Other entry points: `.clear()` removes all generated content; `.validate()` re-runs QA without rebuilding.
+Other entry points: `.place()` rebuilds only the arrival points and loot containers (`Placement.luau`) and leaves the
+level geometry untouched. `.clear()` removes all generated content. `.validate()` re-runs QA without rebuilding.
 
 ## What a rebuild replaces
 
-- Only instances with attribute `GeneratedBy = "ResortBlockout"`: the `workspace.ResortBlockout` model and the three
+- Only instances with attribute `GeneratedBy = "ResortBlockout"`: the `workspace.ResortBlockout` model, the `SpawnPoint` markers and the three
   contract objects below. Rebuilding never duplicates geometry, and nothing else in the place is deleted.
 - If a hand-made object already sits at a contract path, it is moved to `ServerStorage.ResortBlockoutDisplaced` with a
   warning, so `WorldQuery` resolves exactly one instance.
 - The Baseplate template's `Baseplate` (top at Y 0, which buries the beach) and `SpawnLocation` (inside the arcade) are
-  moved to the same folder. `RaidService` places characters on `Spawns.Beach`, so no SpawnLocation is needed.
+  moved to the same folder. `SpawnService` chooses where characters arrive, so no SpawnLocation is needed.
 - Global settings (Lighting, Terrain, StreamingEnabled) are left alone.
 
 ## Studio contract it satisfies
 
 | Path | Built as | Used by |
 |---|---|---|
-| `workspace.Spawns.Beach` | invisible 8×1×8 part on the sand | `RaidService.placeOnBeach` (pivot + 3 studs, ±4 jitter) |
+| `workspace.Spawns.Beach` | invisible 8×1×8 part on the sand | `SpawnWorld` (pivot + 3 studs), first-raid arrivals |
 | `workspace.Landmarks.Yacht` | model, `PrimaryPart = Hull` | spawn facing; streaming set to Persistent |
 | `workspace.Extracts.Pier3` | model, `PrimaryPart = ExtractPad` on Pier 3 | `RaidService` 14-stud extract radius, client marker |
-| `ResortBlockout.Terrace.CoralSuitcase` | tag `CoralSuitcase`, `SuitcaseId = "BeachTerrace"`, `Instanced = true`, one-tap `ProximityPrompt` | `LootService` (12-stud reach), client prompt handler |
+| `ResortBlockout.Terrace.CoralSuitcase` | tag `CoralSuitcase`, `SuitcaseId = "BeachTerrace"`, one-tap `ProximityPrompt` | `LootService` (12-stud reach), client prompt handler |
+| `workspace.Spawns.<SpawnId>` | 8 invisible markers, tag `SpawnPoint`, attributes `SpawnId`, `Area` | `SpawnWorld` |
+| `ResortBlockout.Loot.<ContainerId>` | 28 models, tag `LootContainer`, attributes `ContainerId`, `Location`, one-tap `ProximityPrompt` | `LootWorld` |
 
 ## Layout and metrics
 
@@ -86,3 +89,6 @@ Podium x -90..70, z -70..-12. The arcade (z -12..0) sits under the level-2 slab.
 from spawn to the yacht, the suitcase reach and prompt, and how much of the extract radius stands on solid deck. It
 walks each reference route for floor, steps that need a jump, unclimbable rises and character-box headroom. It also
 lists solid blocks that overlap. This is a static check: it does not replace a playtest on real devices.
+
+`Placement.validate` checks that each container rests on the ground, touches nothing and can be reached on foot from the
+beach, and that each arrival point is clear and has a walking route to the extraction.

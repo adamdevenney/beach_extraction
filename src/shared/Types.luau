@@ -52,6 +52,7 @@ export type PlayerRaidState = {
 	profile: ProfileStatus,
 	occupation: OccupationId,
 	inventory: RaidInventory?, -- only between deployment and settlement
+	starterAvailable: boolean, -- their own suitcase is still unopened. First raid only
 	pierRevealed: boolean,
 	raidStartedAt: number, -- workspace:GetServerTimeNow() on both sides
 	boardingEndsAt: number?,

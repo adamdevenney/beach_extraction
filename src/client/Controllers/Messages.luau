@@ -21,6 +21,9 @@ Messages.REASONS = {
 	RaidFull = "This raid is full",
 	AlreadyPlayed = "You already played this raid",
 	TooLate = "Too late to board",
+	NoSafeSpawn = "Nowhere safe to land right now. Nothing was lost. Try again",
+	BadContainer = "Nothing to open there",
+	OldRaid = "That raid is over",
 } :: { [string]: string }
 
 -- There is no other server to send anyone to yet, so the lobby says to wait.
