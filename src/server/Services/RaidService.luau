@@ -1,31 +1,33 @@
 --!strict
 -- RaidService.luau: each player's lifecycle: Yacht, Deploying, Looting, Boarding, Results and back to Yacht.
--- Server-authoritative. A raid settles exactly once per raidId, whether by extraction, death or disconnect.
+-- Server-authoritative. RaidExit handles every way a raid ends.
 
 local Players = game:GetService("Players")
-local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
 local CharacterService = require(script.Parent.CharacterService)
+local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
 local LootService = require(script.Parent.LootService)
+local Profile = require(script.Parent.Profile)
 local ProfileService = require(script.Parent.ProfileService)
+local RaidExit = require(script.Parent.RaidExit)
+local RaidStates = require(script.Parent.RaidStates)
 local RequestGuard = require(script.Parent.RequestGuard)
 local WorldQuery = require(script.Parent.WorldQuery)
 
-local DEPLOY_TIMEOUT_SECONDS = 15
+local DEPLOY_TIMEOUT_SECONDS = 20 -- covers saving the reservation and loading the character
 local PIER_REVEAL_SECONDS = 50 -- GDD: a clear Pier 3 route by 60s
 local BOARDING_SECONDS = 5
 local EXTRACT_RADIUS = 14
 
 local RaidService = {}
 
-local states: { [Player]: Types.PlayerRaidState } = {}
-local raidConnections: { [Player]: { RBXScriptConnection } } = {}
+local states = RaidStates.byPlayer
+local push = RaidStates.push
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -35,70 +37,13 @@ local function pierPosition(): Vector3?
 	return WorldQuery.position("Extracts", "Pier3")
 end
 
-local function push(player: Player, result: Types.ActionResult?)
-	local state = states[player]
-	if state and player.Parent then
-		Remotes.RaidStateUpdated:FireClient(player, state, result)
-	end
-end
-
-local function newState(phase: Types.RaidPhase): Types.PlayerRaidState
-	return {
-		raidId = HttpService:GenerateGUID(false),
-		raidNumber = 0,
-		phase = phase,
-		occupation = Occupations.DEFAULT,
-		inventory = nil,
-		pierRevealed = false,
-		raidStartedAt = 0,
-		boardingEndsAt = nil,
-	}
-end
-
-local function hidePier(player: Player)
-	local hidden: Types.PierMarker = { visible = false, position = nil }
-	Remotes.PierMarkerUpdated:FireClient(player, hidden)
-end
-
-local function leaveRaidWorld(player: Player)
-	for _, connection in raidConnections[player] or {} do
-		connection:Disconnect()
-	end
-	raidConnections[player] = nil
-	if not player.Parent then
-		return
-	end
-	hidePier(player)
-	CharacterService.remove(player)
-end
-
 local function enterYacht(player: Player, result: Types.ActionResult?)
-	states[player] = newState("Yacht")
-	leaveRaidWorld(player)
+	local previous = states[player]
+	local state = RaidStates.new("Yacht")
+	state.lastRaid = if previous then previous.lastRaid else nil
+	states[player] = state
+	RaidExit.leaveWorld(player)
 	push(player, result)
-end
-
--- Settling clears the active raid, so whichever of death, extraction or shutdown comes first is the only outcome.
-local function finishRaid(player: Player, state: Types.PlayerRaidState, outcome: Types.RaidOutcome, cause: string?)
-	local profile = ProfileService.get(player)
-	local items = Inventory.settle(profile.holdings, state.raidId, outcome)
-	if not items then
-		return
-	end
-	LootService.forgetRaid(state.raidId)
-	profile.successfulExtracts += if outcome == "Extracted" then 1 else 0
-	state.phase, state.boardingEndsAt, state.inventory = "Results", nil, nil
-	leaveRaidWorld(player)
-	push(player, nil)
-	if player.Parent then
-		local summary: Types.RaidSummary = {
-			outcome = outcome,
-			cause = cause,
-			survivedSeconds = math.floor(now() - state.raidStartedAt),
-			items = items,
-		}
-		Remotes.RaidResults:FireClient(player, summary)
-	end
 end
 
 local function revealPier(player: Player, raidId: string)
@@ -107,8 +52,7 @@ local function revealPier(player: Player, raidId: string)
 		return
 	end
 	state.pierRevealed = true
-	local marker: Types.PierMarker = { visible = true, position = pierPosition() }
-	Remotes.PierMarkerUpdated:FireClient(player, marker)
+	RaidStates.showPier(player, pierPosition())
 	push(player, nil)
 end
 
@@ -122,38 +66,7 @@ local function completeExtract(player: Player, raidId: string)
 		push(player, nil)
 		return
 	end
-	finishRaid(player, state, "Extracted", nil)
-end
-
-local function endRaid(player: Player, raidId: string, cause: string)
-	local state = states[player]
-	if not state or state.raidId ~= raidId then
-		return
-	end
-	if state.phase ~= "Looting" and state.phase ~= "Boarding" then
-		return
-	end
-	finishRaid(player, state, "Died", cause)
-end
-
-local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
-	local raidId = state.raidId
-	raidConnections[player] = {
-		humanoid.Died:Connect(function()
-			endRaid(player, raidId, "Knocked out")
-		end),
-		-- A character can be removed without Died firing, for example by falling out of the world.
-		player.CharacterRemoving:Connect(function()
-			endRaid(player, raidId, "Knocked out")
-		end),
-	}
-	local profile = ProfileService.get(player)
-	profile.raidsStarted += 1
-	state.raidNumber = profile.raidsStarted
-	state.raidStartedAt = now()
-	state.phase = "Looting"
-	task.delay(PIER_REVEAL_SECONDS, revealPier, player, raidId)
-	push(player, nil)
+	RaidExit.finish(player, state, "Extracted", nil)
 end
 
 local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason: string)
@@ -161,12 +74,37 @@ local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason:
 		return
 	end
 	warn(`[RaidService] deployment failed: {reason}`)
-	Inventory.settle(ProfileService.get(player).holdings, state.raidId, "DeployFailed")
+	local profile = ProfileService.get(player)
+	if profile then
+		Profile.settle(profile, state.raidId, "DeployFailed")
+		task.spawn(ProfileService.commit, player)
+	end
 	enterYacht(player, { requestId = "", action = "Deploy", ok = false, reason = "DeployFailed" })
 end
 
+local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
+	local profile = ProfileService.get(player)
+	if not profile then
+		abortDeploy(player, state, "profile is no longer owned by this server")
+		return
+	end
+	RaidExit.watch(player, state.raidId, humanoid)
+	profile.raidsStarted += 1
+	state.raidNumber = profile.raidsStarted
+	state.raidStartedAt = now()
+	state.phase = "Looting"
+	Clock.delay(PIER_REVEAL_SECONDS, revealPier, player, state.raidId)
+	push(player, nil)
+end
+
 local function deploy(player: Player, state: Types.PlayerRaidState)
-	task.delay(DEPLOY_TIMEOUT_SECONDS, abortDeploy, player, state, "timed out")
+	Clock.delay(DEPLOY_TIMEOUT_SECONDS, abortDeploy, player, state, "timed out")
+	if not ProfileService.commit(player) then
+		abortDeploy(player, state, "the equipment reservation was not saved")
+		return
+	elseif states[player] ~= state then
+		return
+	end
 	local loaded, err = CharacterService.load(player)
 	local current = states[player]
 	if current ~= state then
@@ -183,24 +121,37 @@ local function deploy(player: Player, state: Types.PlayerRaidState)
 	end
 end
 
-local function onDeploy(player: Player): (boolean, string?)
+local function loadProfile(player: Player)
+	ProfileService.load(player, function()
+		push(player, nil)
+	end)
+end
+
+function RaidService.deploy(player: Player): (boolean, string?)
 	local current = states[player]
 	if not current or current.phase ~= "Yacht" then
 		return false, "NotOnYacht"
 	end
-	local state = newState("Deploying")
-	local holdings = ProfileService.get(player).holdings
-	local reserved, reason = Inventory.beginRaid(holdings, state.raidId)
+	local profile = ProfileService.get(player)
+	if not profile then
+		if ProfileService.status(player) == "Failed" then
+			Clock.defer(loadProfile, player)
+		end
+		return false, "ProfileNotReady"
+	end
+	local state = RaidStates.new("Deploying")
+	local reserved, reason = Inventory.beginRaid(profile.holdings, state.raidId)
 	if not reserved then
 		return false, reason
 	end
-	state.inventory = if holdings.raid then holdings.raid.inventory else nil
+	state.occupation = profile.occupation
+	state.inventory = if profile.holdings.raid then profile.holdings.raid.inventory else nil
 	states[player] = state -- set before yielding so a second request is rejected
-	task.defer(deploy, player, state)
+	Clock.defer(deploy, player, state)
 	return true, nil
 end
 
-local function onStartExtract(player: Player): (boolean, string?)
+function RaidService.startExtract(player: Player): (boolean, string?)
 	local state = states[player]
 	if not state or state.phase ~= "Looting" or not state.pierRevealed then
 		return false, "NotReady"
@@ -208,17 +159,24 @@ local function onStartExtract(player: Player): (boolean, string?)
 		return false, "TooFar"
 	end
 	state.phase, state.boardingEndsAt = "Boarding", now() + BOARDING_SECONDS
-	task.delay(BOARDING_SECONDS, completeExtract, player, state.raidId)
+	Clock.delay(BOARDING_SECONDS, completeExtract, player, state.raidId)
 	return true, nil
 end
 
-local function onReturnToYacht(player: Player): (boolean, string?)
+function RaidService.returnToYacht(player: Player): (boolean, string?)
 	local state = states[player]
 	if not state or state.phase ~= "Results" then
 		return false, "RaidInProgress"
 	end
 	enterYacht(player, nil)
 	return true, nil
+end
+
+function RaidService.join(player: Player)
+	if not states[player] and not RaidExit.isClosing() then
+		enterYacht(player, nil)
+		loadProfile(player)
+	end
 end
 
 function RaidService.start()
@@ -237,39 +195,16 @@ function RaidService.start()
 			end)
 		end)
 	end
-	handle(Remotes.Deploy, "Deploy", onDeploy)
-	handle(Remotes.StartExtract, "StartExtract", onStartExtract)
-	handle(Remotes.ReturnToYacht, "ReturnToYacht", onReturnToYacht)
+	handle(Remotes.Deploy, "Deploy", RaidService.deploy)
+	handle(Remotes.StartExtract, "StartExtract", RaidService.startExtract)
+	handle(Remotes.ReturnToYacht, "ReturnToYacht", RaidService.returnToYacht)
 
-	local function onPlayerAdded(player: Player)
-		if not states[player] then
-			enterYacht(player, nil)
-		end
-	end
-	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerAdded:Connect(RaidService.join)
 	for _, player in Players:GetPlayers() do
-		task.spawn(onPlayerAdded, player)
+		task.spawn(RaidService.join, player)
 	end
-
-	game:BindToClose(function()
-		for player, state in states do
-			Inventory.settle(ProfileService.get(player).holdings, state.raidId, "Shutdown")
-		end
-	end)
-
-	Players.PlayerRemoving:Connect(function(player: Player)
-		local state = states[player]
-		if state then
-			if state.phase == "Deploying" then
-				Inventory.settle(ProfileService.get(player).holdings, state.raidId, "DeployFailed")
-			end
-			endRaid(player, state.raidId, "Disconnected") -- provisional: a disconnect counts as death
-		end
-		leaveRaidWorld(player)
-		states[player] = nil
-		ProfileService.release(player)
-		RequestGuard.clear(player)
-	end)
+	Players.PlayerRemoving:Connect(RaidExit.leave)
+	game:BindToClose(RaidExit.close)
 end
 
 return RaidService

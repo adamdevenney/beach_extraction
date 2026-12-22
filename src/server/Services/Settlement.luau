@@ -22,7 +22,11 @@ function Settlement.resolve(
 			table.insert(result.kept, owned(item))
 		end
 		for _, item in inventory.items do
-			if item.ownership == "Scavenged" then
+			if item.ownership ~= "Scavenged" then
+				continue
+			elseif outcome == "Shutdown" and item.uid == inventory.insuredUid then
+				table.insert(result.kept, owned(item))
+			else
 				table.insert(result.lost, table.clone(item))
 			end
 		end

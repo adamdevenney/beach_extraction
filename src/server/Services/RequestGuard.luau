@@ -7,6 +7,7 @@ local Types = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"
 type Entry = {
 	results: { [string]: Types.ActionResult },
 	order: { string },
+	running: { [string]: boolean },
 }
 
 local MAX_REMEMBERED = 64
@@ -19,7 +20,7 @@ local byPlayer: { [Player]: Entry } = {}
 local function entryFor(player: Player): Entry
 	local entry = byPlayer[player]
 	if not entry then
-		entry = { results = {}, order = {} }
+		entry = { results = {}, order = {}, running = {} }
 		byPlayer[player] = entry
 	end
 	return entry
@@ -49,7 +50,7 @@ function RequestGuard.record(player: Player, result: Types.ActionResult)
 end
 
 -- Runs a handler at most once per requestId and always pushes its result back.
--- `handler` must not yield: the check and the record have to happen in the same resumption.
+-- `handler` may yield. A repeat of a request that is still running is ignored, because its answer is on the way.
 function RequestGuard.run(
 	player: Player,
 	requestId: unknown,
@@ -65,7 +66,16 @@ function RequestGuard.run(
 		push(player, cached)
 		return
 	end
+	local entry = entryFor(player)
+	if entry.running[id] then
+		return
+	end
+	entry.running[id] = true
 	local ok, reason = handler()
+	entry.running[id] = nil
+	if byPlayer[player] ~= entry then
+		return -- the player left while the handler was waiting
+	end
 	local result: Types.ActionResult = { requestId = id, action = action, ok = ok, reason = reason }
 	RequestGuard.record(player, result)
 	push(player, result)

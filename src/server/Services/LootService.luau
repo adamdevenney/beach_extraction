@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local LootTable = require(Shared:WaitForChild("Configs"):WaitForChild("LootTable"))
+local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
 local ProfileService = require(script.Parent.ProfileService)
 local RequestGuard = require(script.Parent.RequestGuard)
@@ -24,12 +25,15 @@ export type Deps = {
 local SUITCASE_TAG = "CoralSuitcase"
 local MAX_LOOT_DISTANCE = 12
 local MAX_ID_LENGTH = 64
+local INSURE_COOLDOWN_SECONDS = 2 -- each change is a data store write
 
 local LootService = {}
 
 local rng = Random.new()
 local worldRound = 1
 local claims: { [string]: number } = {} -- claim key -> UserId of the player who opened it
+local insuredAt: { [string]: number } = {} -- raidId -> time of the last insurance write
+local pushState: (Player, Types.ActionResult?) -> () = function() end
 
 local function findSuitcase(suitcaseId: string): (Vector3?, boolean)
 	for _, inst in CollectionService:GetTagged(SUITCASE_TAG) do
@@ -62,8 +66,12 @@ function LootService.lootSuitcase(player: Player, state: Types.PlayerRaidState, 
 		return false, if claimedBy == player.UserId then "AlreadyLooted" else "TakenByOther"
 	end
 
+	local profile = ProfileService.get(player)
+	if not profile then
+		return false, "ProfileNotReady"
+	end
 	local item = Inventory.create(LootTable.rollCoralSuitcase(state.raidNumber, rng), "Scavenged")
-	local added, reason = Inventory.addFind(ProfileService.get(player).holdings, item)
+	local added, reason = Inventory.addFind(profile.holdings, item)
 	if not added then
 		return false, reason -- the suitcase stays unclaimed, so nothing is destroyed when the bag is full
 	end
@@ -71,18 +79,41 @@ function LootService.lootSuitcase(player: Player, state: Types.PlayerRaidState, 
 	return true, nil
 end
 
-local function insureItem(player: Player, state: Types.PlayerRaidState, itemUid: unknown): (boolean, string?)
-	if state.phase ~= "Looting" and state.phase ~= "Boarding" then
+-- Yields while the choice is saved. It is confirmed to the player only once it would survive a crash.
+function LootService.insureItem(player: Player, state: Types.PlayerRaidState, itemUid: unknown): (boolean, string?)
+	local humanoid = WorldQuery.humanoid(player)
+	if (state.phase ~= "Looting" and state.phase ~= "Boarding") or not humanoid or humanoid.Health <= 0 then
 		return false, "NotInRaid"
 	end
 	if itemUid ~= nil and (type(itemUid) ~= "string" or #itemUid > MAX_ID_LENGTH) then
 		return false, "BadItem"
 	end
-	return Inventory.insure(ProfileService.get(player).holdings, itemUid :: string?)
+	local uid = itemUid :: string?
+	local profile = ProfileService.get(player)
+	local raid = if profile then profile.holdings.raid else nil
+	if not profile or not raid then
+		return false, "ProfileNotReady"
+	end
+	local insuredUid = raid.inventory.insuredUid
+	local unchanged = insuredUid ~= nil and (uid == nil or uid == insuredUid)
+	local lastWrite = insuredAt[raid.raidId]
+	if not unchanged and lastWrite and Clock.time() - lastWrite < INSURE_COOLDOWN_SECONDS then
+		return false, "TooSoon"
+	end
+	local ok, reason = Inventory.insure(profile.holdings, uid, function(): boolean
+		insuredAt[raid.raidId] = Clock.time()
+		pushState(player, nil)
+		return ProfileService.commit(player)
+	end)
+	if reason == "NotSaved" then
+		task.spawn(ProfileService.commit, player) -- the failed write may have landed, so save the old choice over it
+	end
+	return ok, reason
 end
 
--- Drops instanced claims when a raid settles so the table does not grow forever.
+-- Drops per-raid records when a raid settles so the tables do not grow forever.
 function LootService.forgetRaid(raidId: string)
+	insuredAt[raidId] = nil
 	local prefix = raidId .. ":"
 	for key in claims do
 		if string.sub(key, 1, #prefix) == prefix then
@@ -102,6 +133,7 @@ function LootService.resetWorld()
 end
 
 function LootService.start(deps: Deps)
+	pushState = deps.push
 	Remotes.LootSuitcase.OnServerEvent:Connect(function(player: Player, requestId: unknown, suitcaseId: unknown)
 		RequestGuard.run(player, requestId, "LootSuitcase", deps.push, function()
 			local state = deps.getState(player)
@@ -118,7 +150,7 @@ function LootService.start(deps: Deps)
 			if not state then
 				return false, "NoRaid"
 			end
-			return insureItem(player, state, itemUid)
+			return LootService.insureItem(player, state, itemUid)
 		end)
 	end)
 end

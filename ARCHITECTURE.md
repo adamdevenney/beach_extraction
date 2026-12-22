@@ -22,13 +22,16 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 
 ## Server services
 
-- **RaidService**: per-player state machine, deployment, timers, death, extraction and results. Picks the outcome, never the item result.
+- **RaidService**: per-player state machine, deployment, boarding and requests.
+- **RaidExit**: every way a raid ends. Picks the outcome, never the item result, and waits for the save.
+- **Clock**: time, scheduling and random spread, so tests can replace them.
 - **CharacterService**: loads, places and removes raid characters. Players outside a raid have no character.
 - **Inventory**: one player's stash, loadout and active raid items. Every ownership change goes through it.
 - **Settlement**: pure rules that turn a raid inventory and an outcome into kept, banked and lost items.
 - **LootService**: suitcase claims and the insurance request.
-- **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice.
-- **ProfileService**: raid and extract counts, and the player's holdings. In memory only for now.
+- **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving.
+- **RaidStates**: the current lifecycle state of each player and the messages that show it.
+- **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
 The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
@@ -36,13 +39,13 @@ The client side has `init.client.luau`, which handles input, requests and feedba
 ## Raid flow (per player)
 
 ```
-Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──StartExtract @ Pier 3──▶ Boarding ──5s──▶ Results
-  ▲                   │                     └──────── death / removed character / disconnect ─────▶ Results
-  ├──── failed or 15s timeout ◀──┘
+Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──StartExtract @ Pier 3──▶ Boarding ──5s──▶ Settling ──saved──▶ Results
+  ▲                   │                     └──────── death / removed character ─────▶ Settling
+  ├──── failed or 20s timeout ◀──┘
   └──────────────── ReturnToYacht ◀── Results
 ```
 
-Joining enters `Yacht`; nothing deploys automatically. Deploy uses `Occupations.DEFAULT` and the free recovery loadout. A failed deployment returns to `Yacht` and does not count as a raid. Times below start when the character reaches the beach.
+Joining enters `Yacht`; nothing deploys automatically. Deploy is available once the profile has loaded. It saves the equipment reservation first, then loads the character. It uses the saved occupation and the free recovery loadout. A failed deployment returns to `Yacht` and does not count as a raid. Times below start when the character reaches the beach.
 
 | Time | Event | GDD target |
 |---|---|---|
@@ -64,6 +67,7 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 
 - `Inventory.beginRaid` moves the loadout out of the stash, so an item is never in both places. The stash is uncapped.
 - Insurance is a mark on one carried item, so replacing it moves nothing. A nil uid insures the most valuable eligible item.
+- The choice is saved in the raid reservation before the player sees it confirmed. Until then the previous item stays protected. Changes are limited to one every 2s, and an unchanged choice writes nothing.
 - A full bag rejects the find and leaves the suitcase unclaimed.
 - `Inventory.selectLoadout` has no remote or screen yet, because players cannot obtain personal equipment yet.
 
@@ -74,18 +78,73 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 | `Extracted` | Kept | Banked | Kept or banked |
 | `Died` | Lost | Lost | Kept |
 | `DeployFailed` | Restored | None | None |
-| `Shutdown` | Restored as committed at deployment | Discarded, even if insured | Follows its type |
+| `Shutdown` | Restored as committed at deployment | Discarded | Kept |
 
-- Provisional: disconnecting during a raid counts as `Died`. Disconnecting while still deploying counts as `DeployFailed`.
-- `BindToClose` settles active raids as `Shutdown`. Roblox may remove players before it runs, so persistence must settle leftover raids on the next join instead of relying on it.
+- Disconnects, shutdowns and crashes are covered under Persistence.
 
 ## Payout safety
 
 1. Transport: `RequestGuard` replays results for repeated `requestId`s.
 2. Items: each `uid` is created once on the server. Each suitcase claim key pays once (per raid if instanced, per world round if shared).
 3. Raids: `Inventory.settle` needs the active `raidId` and clears the raid. The first of death, extraction or shutdown wins; later calls do nothing.
+4. Saves: the items, statistics and settled raid id change in one write. A raid id that has settled cannot start or settle again.
 
-Handlers that grant anything must not yield between check and write.
+Handlers that grant anything must not yield between check and write. Insurance yields, so it checks the raid again after its save.
+
+## Persistence
+
+Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was considered. It documents no success result for an individual save, no way to simulate failures, and it ends sessions itself at shutdown. This design needs all three under its own control: results wait for a confirmed save, and a disconnect has to be told apart from a shutdown before the last save.
+
+| Module | Job |
+|---|---|
+| `Profile` | One player's data in memory. Settlement and crash recovery |
+| `ProfileSchema` | Saved form, migrations, validation. Pure |
+| `ProfileSession` | Lock, revision, retries and write order for one saved profile. Storage and clock are passed in |
+| `ProfileStorage` | Chooses the store. The only module that uses `DataStoreService` |
+| `ProfileService` | Loads, autosaves and releases each player's profile |
+| `Departure` | Decides between disconnect and shutdown |
+
+**Stores.** Only the development universe (`DEV_UNIVERSE_ID` in `ProfileStorage`) is configured. Live development servers use `Profiles_Dev` and Studio uses `Profiles_Studio`, both keyed `User_<UserId>`. Any other published experience gets errors, so nobody can deploy there until a production store is chosen. A local file with no universe keeps profiles in memory and warns.
+
+**Record.** `{ data, revision, writer, lock = { id, renewedAt } }`. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
+
+**Ownership.** Each load has a unique session id. Claiming the lock, migrating and recovering an old raid are one atomic write. Every later write checks inside `UpdateAsync` that this session wrote last. If not, the write is cancelled and the player is kicked. A lock expires 150s after its last renewal, and every save renews it.
+
+**Writes.** One at a time per profile, in order. Each has a revision, so repeating a write that may already have landed changes nothing. Five attempts, with backoff from 0.5s to 4s plus jitter. Autosave runs every 30–45s, at random per player. Data is validated before every write, and invalid data is never written. An unexpected error in one write cannot block the next.
+
+**Loading.** A failed load, damaged data or a newer schema version never produces an empty profile and writes nothing. The lobby shows loading, waiting for another session, or a retry button. Deploy stays blocked until the profile is owned.
+
+**Invalid data.** Never retried. If a loaded profile becomes invalid, it stops being usable, the player is asked to rejoin, and the last valid save is kept and unlocked. If saved data cannot be read, the lobby says so and Deploy stays blocked. Logs name the session id, which is the record's `writer`, not the player.
+
+**Leaving.** The profile stays in memory until its final save is confirmed, another server owns it, or 5 minutes pass. Retries back off from 2s to 30s. A quick rejoin to the same server waits for that save. At shutdown all profiles are released side by side with one 25s deadline, and any waiting retry wakes at once.
+
+**Schema changes.** Append to `MIGRATIONS` in `ProfileSchema`. The version follows from its length. Do not remove an item definition that players may own without migrating it: profiles with unknown items are refused.
+
+### Failure policy
+
+| Event | Result |
+|---|---|
+| Reservation not confirmed | Deployment fails and the equipment is restored |
+| Raid result not confirmed | Shown as "Not saved yet" and retried every 5s. Items are listed as banked only once saved |
+| Disconnect mid-raid | `Died` (provisional) |
+| Disconnect while deploying | `DeployFailed` |
+| Insurance not confirmed | Refused, and the previous choice is saved again |
+| Server shutdown | `Shutdown`: equipment and the insured item kept, other finds discarded |
+| Server crash, or the last save never landed | Treated as `Shutdown` on the next load, once the lock expires |
+
+`PlayerRemoving` and `BindToClose` can run in either order, so a mid-raid departure waits up to 5s for a shutdown notice before it counts as a disconnect. `CloseReason.ServerEmpty` means the last player left by choice, so it still counts as a disconnect.
+
+A character can also be removed before `PlayerRemoving` fires. Only `Humanoid.Died` counts as a death straight away. A removed character waits 1s, and if the player is leaving by then, the departure rules decide. `PlayerExitReason` is not used, because it cannot reliably tell a disconnect from a shutdown.
+
+### Known limits
+
+- A lost connection, a client crash and quitting on purpose look the same to the server. All count as death.
+- If players are removed more than 5s before the shutdown notice, the raid settles as a death.
+- A death that could not be saved before the server stopped is recovered as a shutdown, which gives equipment back. This favours the player on purpose.
+- After a server crash, uninsured finds are lost, and the player may wait up to 150s to load.
+- If a replacement was being saved when the server crashed, either the old or the new item may be the protected one, never both.
+- If the store stays down for 5 minutes after a player leaves, or for the whole shutdown, their last confirmed save stands.
+- Statistics and other changes since the last confirmed save are lost in a crash.
 
 ## Tests
 
@@ -97,6 +156,10 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle` and `Insurance` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
+
+Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
+
 ## Studio contract
 
 - `workspace.Spawns.Beach`, `workspace.Landmarks.Yacht`, `workspace.Extracts.Pier3`: any Part or Model.
@@ -106,8 +169,9 @@ It prints each failure and a total, and returns the report. Use a playtest, beca
 
 ## Not built yet
 
-- Persistence and failed-save handling. Profiles live in memory and are lost on leave.
+- A production data store, and a stash screen. Currency is saved but nothing grants it.
+- Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, stash and loadout screens, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.
-- Automated tests for the lifecycle and remotes. Only item rules have specs.
+- Automated tests for remotes, characters and the client.

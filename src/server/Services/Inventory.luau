@@ -1,6 +1,6 @@
 --!strict
 -- Inventory.luau: one player's stash, loadout and active raid items. Every item is in exactly one of stash or raid.
--- In memory only. Functions never yield, so each change is atomic. Rejections return a reason and change nothing.
+-- Functions never yield, except insure while it saves. Rejections return a reason and change nothing.
 
 local HttpService = game:GetService("HttpService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -20,7 +20,10 @@ export type Holdings = {
 	stash: { ItemInstance }, -- uncapped, so settlement never has to drop anything
 	loadout: { string }, -- uids of stash items to reserve on the next deployment
 	raid: ActiveRaid?,
+	settledRaids: { string }, -- most recent last
 }
+
+local MAX_SETTLED_RAIDS = 20
 
 local Inventory = {}
 
@@ -34,7 +37,7 @@ local function indexOf(items: { ItemInstance }, uid: string): number?
 end
 
 function Inventory.new(): Holdings
-	return { stash = {}, loadout = {}, raid = nil }
+	return { stash = {}, loadout = {}, raid = nil, settledRaids = {} }
 end
 
 function Inventory.create(itemId: string, ownership: Types.ItemOwnership): ItemInstance
@@ -64,6 +67,8 @@ end
 function Inventory.beginRaid(holdings: Holdings, raidId: string): (boolean, string?)
 	if holdings.raid then
 		return false, "RaidInProgress"
+	elseif table.find(holdings.settledRaids, raidId) then
+		return false, "AlreadySettled"
 	end
 	local committed: { ItemInstance } = {}
 	for _, uid in holdings.loadout do
@@ -124,13 +129,17 @@ local function mostValuable(items: { ItemInstance }): string?
 end
 
 -- The insured item stays where it is; only the mark moves. A nil uid insures the best item if nothing is insured yet.
-function Inventory.insure(holdings: Holdings, uid: string?): (boolean, string?)
+-- `commit` saves the choice and may yield. Until it succeeds the previous item stays protected, and a raid that ends
+-- meanwhile settles with that one.
+function Inventory.insure(holdings: Holdings, uid: string?, commit: (() -> boolean)?): (boolean, string?)
 	local raid = holdings.raid
 	if not raid then
 		return false, "NotInRaid"
 	end
 	local inventory = raid.inventory
-	if inventory.insuredUid and (uid == nil or uid == inventory.insuredUid) then
+	if inventory.pendingInsuredUid then
+		return false, "InsurancePending"
+	elseif inventory.insuredUid and (uid == nil or uid == inventory.insuredUid) then
 		return true, "AlreadyInsured"
 	end
 	local target = uid or mostValuable(inventory.items)
@@ -143,6 +152,16 @@ function Inventory.insure(holdings: Holdings, uid: string?): (boolean, string?)
 	elseif inventory.items[index].ownership == "Loaner" then
 		return false, "LoanerItem"
 	end
+	if commit then
+		inventory.pendingInsuredUid = target
+		local saved = commit()
+		inventory.pendingInsuredUid = nil
+		if holdings.raid ~= raid then
+			return false, "NotInRaid"
+		elseif not saved then
+			return false, "NotSaved"
+		end
+	end
 	inventory.insuredUid = target
 	return true, nil
 end
@@ -150,11 +169,15 @@ end
 -- Ends the raid once. Returns nil when raidId is not the active raid, which includes one that has already settled.
 function Inventory.settle(holdings: Holdings, raidId: string, outcome: Types.RaidOutcome): Types.SettlementResult?
 	local raid = holdings.raid
-	if not raid or raid.raidId ~= raidId then
+	if not raid or raid.raidId ~= raidId or table.find(holdings.settledRaids, raidId) then
 		return nil
 	end
 	local result = Settlement.resolve(raid.inventory, raid.committed, outcome)
 	holdings.raid = nil
+	table.insert(holdings.settledRaids, raidId)
+	if #holdings.settledRaids > MAX_SETTLED_RAIDS then
+		table.remove(holdings.settledRaids, 1)
+	end
 	for _, items in { result.kept, result.banked } do
 		table.move(items, 1, #items, #holdings.stash + 1, holdings.stash)
 	end

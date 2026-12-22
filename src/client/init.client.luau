@@ -85,13 +85,31 @@ end
 
 local bag = BagView.build(hud.gui, insure)
 
+local PROFILE_LABELS: { [Types.ProfileStatus]: string } = {
+	Loading = "LOADING YOUR STASH…",
+	Waiting = "CLOSING LAST SESSION…",
+	Failed = "RETRY LOADING",
+	Invalid = "STASH UNAVAILABLE",
+}
+
 local function render()
 	local s = state
 	local phase = if s then s.phase else nil
 	local inRaid = phase == "Looting" or phase == "Boarding"
 	lobby.Visible = phase == "Yacht" or phase == "Deploying"
-	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else `{key("Enter")}DEPLOY`
-	resultPanel.Visible = phase == "Results"
+	local profileLabel = if s then PROFILE_LABELS[s.profile] else PROFILE_LABELS.Loading
+	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else profileLabel or `{key("Enter")}DEPLOY`
+	local lastRaid = if s then s.lastRaid else nil
+	hud.saveStatus.Text = if s and s.profile == "Invalid"
+		then "Your saved items couldn't be read. Nothing was changed."
+		elseif not lastRaid then ""
+		elseif lastRaid.saved then "Last raid saved"
+		else "Last raid not saved yet. Still trying…"
+	resultPanel.Visible = phase == "Results" or phase == "Settling"
+	returnButton.Visible = phase == "Results"
+	if phase == "Settling" then
+		resultTitle.Text, resultBody.Text = "Raid over", "Saving your items…"
+	end
 	GuiService.TouchControlsEnabled = inRaid
 	local inventory = if inRaid and s then s.inventory else nil
 	bagButton.Visible = inventory ~= nil
@@ -99,7 +117,7 @@ local function render()
 	if inventory then
 		bag.render(inventory)
 		bagButton.Text = `{key("B")}Bag {BagView.used(inventory)}/{inventory.bagSlots}`
-		insureButton.Visible = inventory.insuredUid == nil and #bag.eligible > 0
+		insureButton.Visible = inventory.insuredUid == nil and inventory.pendingInsuredUid == nil and #bag.eligible > 0
 		insureButton.Text = `{key("F")}Insure find`
 	else
 		bag.panel.Visible = false
@@ -123,7 +141,7 @@ local function updateCamera()
 end
 
 local function deploy()
-	if state and state.phase == "Yacht" then
+	if state and state.phase == "Yacht" and (state.profile == "Ready" or state.profile == "Failed") then
 		send(Remotes.Deploy, "Deploy")
 	end
 end
@@ -166,6 +184,10 @@ local REASONS: { [string]: string } = {
 	NotReady = "Exit not open yet",
 	RaidInProgress = "Raid in progress",
 	DeployFailed = "Couldn't deploy. Try again",
+	ProfileNotReady = "Loading your saved items",
+	NotSaved = "Couldn't insure. Try again",
+	InsurancePending = "Still insuring",
+	TooSoon = "Wait a moment",
 }
 
 Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRaidState, result: Types.ActionResult?)
@@ -208,6 +230,11 @@ end)
 
 Remotes.RaidResults.OnClientEvent:Connect(function(summary: Types.RaidSummary)
 	local extracted = summary.outcome == "Extracted"
+	if not summary.saved then
+		resultTitle.Text = "Not saved yet"
+		resultBody.Text = "Your raid is over, but its result isn't confirmed. Still trying to save it."
+		return
+	end
 	resultTitle.Text = if extracted then `{BOAT} Extracted` else "Lost at the resort"
 	resultBody.Text = table.concat({
 		`{summary.cause or "Boarded"} after {summary.survivedSeconds}s`,

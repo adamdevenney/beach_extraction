@@ -18,20 +18,28 @@ export type ItemInstance = {
 export type RaidInventory = {
 	items: { ItemInstance },
 	bagSlots: number, -- limits scavenged items only; equipment is worn
-	insuredUid: string?,
+	insuredUid: string?, -- confirmed by a save
+	pendingInsuredUid: string?, -- chosen, still being saved
 }
 
-export type RaidPhase = "Yacht" | "Deploying" | "Looting" | "Boarding" | "Results"
+-- Settling: the raid is over and its outcome is being saved.
+export type RaidPhase = "Yacht" | "Deploying" | "Looting" | "Boarding" | "Settling" | "Results"
+
+-- Waiting: an earlier session still holds the profile.
+-- Invalid: the saved data was refused, so retrying cannot help.
+export type ProfileStatus = "Loading" | "Waiting" | "Ready" | "Failed" | "Invalid"
 
 export type PlayerRaidState = {
 	raidId: string,
 	raidNumber: number,
 	phase: RaidPhase,
+	profile: ProfileStatus,
 	occupation: OccupationId,
 	inventory: RaidInventory?, -- only between deployment and settlement
 	pierRevealed: boolean,
 	raidStartedAt: number, -- workspace:GetServerTimeNow() on both sides
 	boardingEndsAt: number?,
+	lastRaid: { saved: boolean }?, -- whether the last raid's result is confirmed
 }
 
 export type RaidOutcome = "Extracted" | "Died" | "DeployFailed" | "Shutdown"
@@ -46,6 +54,7 @@ export type RaidSummary = {
 	outcome: RaidOutcome,
 	cause: string?,
 	survivedSeconds: number,
+	saved: boolean, -- false until the outcome is confirmed in the player's saved data
 	items: SettlementResult,
 }
 

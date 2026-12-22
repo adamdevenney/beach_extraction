@@ -148,12 +148,13 @@ return {
 		assert(has(holdings.stash, knife) and #holdings.stash == 2, "stash was not restored")
 		assert(holdings.loadout[1] == knife, "loadout selection was lost")
 	end,
-	["shutdown restores equipment and discards even insured finds"] = function()
+	["shutdown restores equipment and keeps only the insured find"] = function()
 		local holdings, knife = raiding()
 		local watch = find(holdings, "GoldWatch")
+		local ring = find(holdings, "SignetRing")
 		assert(Inventory.insure(holdings, watch))
 		assert(Inventory.settle(holdings, "raid", "Shutdown"))
-		assert(has(holdings.stash, knife) and not has(holdings.stash, watch))
+		assert(has(holdings.stash, knife) and has(holdings.stash, watch) and not has(holdings.stash, ring))
 	end,
 	["a raid settles once"] = function()
 		local holdings = raiding()

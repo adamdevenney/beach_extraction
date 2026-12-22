@@ -63,10 +63,10 @@ return {
 		local inventory, committed = sample("loanPistol")
 		expect(Settlement.resolve(inventory, committed, "Died"), "", "", "knife,watch,ring")
 	end,
-	["shutdown restores committed equipment and discards finds"] = function()
+	["shutdown restores committed equipment and the insured find only"] = function()
 		local inventory, committed = sample("watch")
 		table.remove(inventory.items, 1)
-		expect(Settlement.resolve(inventory, committed, "Shutdown"), "knife", "", "watch,ring")
+		expect(Settlement.resolve(inventory, committed, "Shutdown"), "knife,watch", "", "ring")
 	end,
 	["failed deployment restores equipment and grants nothing"] = function()
 		local _, committed = sample(nil)

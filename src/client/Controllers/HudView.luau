@@ -18,6 +18,7 @@ export type Hud = {
 	toast: TextLabel,
 	lobby: Frame,
 	deployButton: TextButton,
+	saveStatus: TextLabel,
 	insureButton: TextButton,
 	bagButton: TextButton,
 	extractButton: TextButton,
@@ -79,7 +80,7 @@ function HudView.capText(target: TextLabel | TextButton, maxSize: number)
 	limit.Parent = target
 end
 
-local function buildLobby(gui: ScreenGui): (Frame, TextButton)
+local function buildLobby(gui: ScreenGui): (Frame, TextButton, TextLabel)
 	local lobby = Instance.new("Frame")
 	lobby.Name, lobby.Size, lobby.BackgroundTransparency, lobby.Visible = "Lobby", UDim2.fromScale(1, 1), 1, false
 	lobby.Parent = gui
@@ -108,7 +109,10 @@ local function buildLobby(gui: ScreenGui): (Frame, TextButton)
 	local deployButton = HudView.button(card, "", UDim2.new(1, -32, 0, 80), UDim2.fromOffset(16, 120), PETROL)
 	deployButton.Name = "Deploy"
 	HudView.capText(deployButton, 36)
-	return lobby, deployButton
+	local saveStatus = HudView.text(lobby, "", UDim2.new(1, -32, 0, 28), UDim2.new(0, 16, 1, -268))
+	saveStatus.TextStrokeColor3, saveStatus.TextStrokeTransparency = IVORY, 0.2
+	HudView.capText(saveStatus, 20)
+	return lobby, deployButton, saveStatus
 end
 
 function HudView.build(playerGui: Instance): Hud
@@ -121,7 +125,7 @@ function HudView.build(playerGui: Instance): Hud
 	local toast = HudView.text(gui, "", UDim2.new(0.5, 0, 0, 36), UDim2.new(0.25, 0, 0, 12))
 	toast.TextStrokeColor3, toast.TextStrokeTransparency = IVORY, 0.2
 
-	local lobby, deployButton = buildLobby(gui)
+	local lobby, deployButton, saveStatus = buildLobby(gui)
 
 	-- Bottom-right thumb zone, clear of the touch jump button. Board is the only rescue-orange control.
 	local bagButton = HudView.button(gui, "", UDim2.fromOffset(150, 72), UDim2.new(), PETROL)
@@ -157,6 +161,7 @@ function HudView.build(playerGui: Instance): Hud
 		toast = toast,
 		lobby = lobby,
 		deployButton = deployButton,
+		saveStatus = saveStatus,
 		insureButton = insureButton,
 		bagButton = bagButton,
 		extractButton = extractButton,

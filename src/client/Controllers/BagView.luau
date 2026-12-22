@@ -54,7 +54,7 @@ function BagView.build(gui: ScreenGui, insure: (uid: string) -> ()): Bag
 	inset.Parent = list
 
 	local bag: Bag
-	local function addRow(item: Types.ItemInstance, order: number, insured: boolean)
+	local function addRow(item: Types.ItemInstance, order: number, insured: boolean, pending: boolean)
 		local name = Items.get(item.itemId).displayName
 		if item.ownership == "Loaner" then
 			local row = HudView.text(list, `{name} · on loan`, UDim2.new(1, -12, 0, LOANED_ROW_HEIGHT), UDim2.new())
@@ -63,7 +63,8 @@ function BagView.build(gui: ScreenGui, insure: (uid: string) -> ()): Bag
 			return
 		end
 		table.insert(bag.eligible, item.uid)
-		local label = `{HudView.key(tostring(#bag.eligible))}{name} · {if insured then "INSURED" else "tap to insure"}`
+		local status = if pending then "insuring…" elseif insured then "INSURED" else "tap to insure"
+		local label = `{HudView.key(tostring(#bag.eligible))}{name} · {status}`
 		local row = HudView.button(list, label, UDim2.new(1, -12, 0, ROW_HEIGHT), UDim2.new(), HudView.PETROL)
 		row.LayoutOrder = order
 		HudView.capText(row, 20)
@@ -92,7 +93,7 @@ function BagView.build(gui: ScreenGui, insure: (uid: string) -> ()): Bag
 			table.clear(bag.eligible)
 			title.Text = `Bag {BagView.used(inventory)}/{inventory.bagSlots} · one item can be insured`
 			for i, item in inventory.items do
-				addRow(item, i, item.uid == inventory.insuredUid)
+				addRow(item, i, item.uid == inventory.insuredUid, item.uid == inventory.pendingInsuredUid)
 			end
 		end,
 	}

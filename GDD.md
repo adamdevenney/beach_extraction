@@ -37,7 +37,7 @@ Keep the geography learnable. Vary loot, patrols, accessible rooms and exit avai
 ## 4. Ownership and loss
 
 - Yacht stash stays safe. On deployment, reserve only the selected items for that raid. Show what is at risk before leaving.
-- Everyone gets one free insured slot. The player chooses its contents. On death keep that item, lose unsecured carried gear and loot. Retire the old staged loss rules. Use the free kit and tutorial watch to soften the first loss.
+- Everyone gets one free insured slot. The player chooses its contents. On death, disconnect, server shutdown or crash, keep the last item confirmed as insured. On death or disconnect, lose unsecured carried gear and loot. Retire the old staged loss rules. Use the free kit and tutorial watch to soften the first loss.
 - Free kit always available without cooldown. Trial contents are a pistol, two spare magazines, knife, bandage and six-slot bag. No armour. Loaned items cannot be sold, traded, insured or banked. Return them at raid end. Keep scavenged items on successful extraction.
 - Settle each raid once per player. Repeated boarding, retries and reconnects cannot issue a second reward. Distinguish a failed transfer from a confirmed death. Restore reserved gear if deployment never starts. Decide disconnect grace and timeout rules before live testing.
 
