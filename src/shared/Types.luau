@@ -1,59 +1,52 @@
 --!strict
--- Types.luau: shared type definitions for the first-raid vertical slice.
+-- Types.luau: shared type definitions for the raid lifecycle, items and results.
 -- Types only, no runtime logic. Required by both server and client.
 
-export type KitId = "Lifeguard" | "Bellhop" | "Groundskeeper"
+export type OccupationId = "Lifeguard" | "Bellhop" | "Groundskeeper"
 
--- Only "Contraband" can be lost on death, and only when it is outside the pouch.
-export type ItemCategory = "Souvenir" | "Valuable" | "Contraband"
+export type ItemCategory = "Souvenir" | "Valuable" | "Contraband" | "Equipment"
 
-export type LootItem = {
-	uid: string, -- server-generated; one item, one payout
+-- Personal items belong to the player for good. Loaner items vanish at raid end. Scavenged items become Personal when kept.
+export type ItemOwnership = "Personal" | "Loaner" | "Scavenged"
+
+export type ItemInstance = {
+	uid: string,
 	itemId: string,
-	displayName: string,
-	category: ItemCategory,
-	value: number,
+	ownership: ItemOwnership,
 }
 
-export type PouchState = {
-	capacity: number, -- identical for every player (Configs/Kits.POUCH_CAPACITY)
-	slots: { LootItem }, -- waterproof: never lost on death
+export type RaidInventory = {
+	items: { ItemInstance },
+	bagSlots: number, -- limits scavenged items only; equipment is worn
+	insuredUid: string?,
 }
 
 export type RaidPhase = "Yacht" | "Deploying" | "Looting" | "Boarding" | "Results"
-
--- Raid 1 protects everything. Raid 2 only risks contraband on an opt-in, which no screen offers yet,
--- so it protects everything too. Raid 3+ loses unsecured contraband on death.
-export type LossPolicy = "ProtectAll" | "OptionalRisk" | "LoseUnsecuredContraband"
 
 export type PlayerRaidState = {
 	raidId: string,
 	raidNumber: number,
 	phase: RaidPhase,
-	kitId: KitId,
-	lossPolicy: LossPolicy,
-	carried: { LootItem }, -- unsecured
-	pouch: PouchState,
+	occupation: OccupationId,
+	inventory: RaidInventory?, -- only between deployment and settlement
 	pierRevealed: boolean,
 	raidStartedAt: number, -- workspace:GetServerTimeNow() on both sides
 	boardingEndsAt: number?,
 }
 
-export type DeathRecap = {
-	raidNumber: number,
-	lossPolicy: LossPolicy,
-	lostItems: { LootItem },
-	keptItems: { LootItem },
-	survivedSeconds: number,
-	cause: string,
+export type RaidOutcome = "Extracted" | "Died" | "DeployFailed" | "Shutdown"
+
+export type SettlementResult = {
+	kept: { ItemInstance },
+	banked: { ItemInstance },
+	lost: { ItemInstance },
 }
 
-export type ExtractUnlockState = {
-	successfulExtracts: number,
-	cosmeticsUnlocked: boolean, -- only after two successful extracts
-	crewInviteOffered: boolean,
-	yachtRepairsOffered: boolean,
-	villaWatchDisplayed: boolean,
+export type RaidSummary = {
+	outcome: RaidOutcome,
+	cause: string?,
+	survivedSeconds: number,
+	items: SettlementResult,
 }
 
 export type ActionResult = {

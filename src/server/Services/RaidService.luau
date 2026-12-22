@@ -9,8 +9,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local Kits = require(Shared:WaitForChild("Configs"):WaitForChild("Kits"))
+local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
 local CharacterService = require(script.Parent.CharacterService)
+local Inventory = require(script.Parent.Inventory)
 local LootService = require(script.Parent.LootService)
 local ProfileService = require(script.Parent.ProfileService)
 local RequestGuard = require(script.Parent.RequestGuard)
@@ -22,7 +23,6 @@ local BOARDING_SECONDS = 5
 local EXTRACT_RADIUS = 14
 
 local RaidService = {}
-RaidService.Hooks = ProfileService.Hooks -- onVillaWatchDisplayed, onCrewInviteOffered, onYachtRepairsOffered, onCosmeticsUnlocked
 
 local states: { [Player]: Types.PlayerRaidState } = {}
 local raidConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -47,10 +47,8 @@ local function newState(phase: Types.RaidPhase): Types.PlayerRaidState
 		raidId = HttpService:GenerateGUID(false),
 		raidNumber = 0,
 		phase = phase,
-		kitId = Kits.DEFAULT_KIT,
-		lossPolicy = "ProtectAll",
-		carried = {},
-		pouch = { capacity = Kits.POUCH_CAPACITY, slots = {} },
+		occupation = Occupations.DEFAULT,
+		inventory = nil,
 		pierRevealed = false,
 		raidStartedAt = 0,
 		boardingEndsAt = nil,
@@ -80,18 +78,27 @@ local function enterYacht(player: Player, result: Types.ActionResult?)
 	push(player, result)
 end
 
-local function enterResults(player: Player, state: Types.PlayerRaidState)
-	state.phase, state.boardingEndsAt = "Results", nil
-	leaveRaidWorld(player)
-	push(player, nil)
-end
-
-local function settle(player: Player, state: Types.PlayerRaidState): boolean
-	if not ProfileService.settle(player, state.raidId) then
-		return false
+-- Settling clears the active raid, so whichever of death, extraction or shutdown comes first is the only outcome.
+local function finishRaid(player: Player, state: Types.PlayerRaidState, outcome: Types.RaidOutcome, cause: string?)
+	local profile = ProfileService.get(player)
+	local items = Inventory.settle(profile.holdings, state.raidId, outcome)
+	if not items then
+		return
 	end
 	LootService.forgetRaid(state.raidId)
-	return true
+	profile.successfulExtracts += if outcome == "Extracted" then 1 else 0
+	state.phase, state.boardingEndsAt, state.inventory = "Results", nil, nil
+	leaveRaidWorld(player)
+	push(player, nil)
+	if player.Parent then
+		local summary: Types.RaidSummary = {
+			outcome = outcome,
+			cause = cause,
+			survivedSeconds = math.floor(now() - state.raidStartedAt),
+			items = items,
+		}
+		Remotes.RaidResults:FireClient(player, summary)
+	end
 end
 
 local function revealPier(player: Player, raidId: string)
@@ -115,15 +122,7 @@ local function completeExtract(player: Player, raidId: string)
 		push(player, nil)
 		return
 	end
-	if not settle(player, state) then
-		return
-	end
-	local secured: { Types.LootItem } = table.clone(state.carried)
-	table.move(state.pouch.slots, 1, #state.pouch.slots, #secured + 1, secured)
-	ProfileService.bank(player, secured)
-	local unlock = ProfileService.recordExtract(player)
-	enterResults(player, state)
-	Remotes.ExtractionComplete:FireClient(player, unlock, secured)
+	finishRaid(player, state, "Extracted", nil)
 end
 
 local function endRaid(player: Player, raidId: string, cause: string)
@@ -134,29 +133,7 @@ local function endRaid(player: Player, raidId: string, cause: string)
 	if state.phase ~= "Looting" and state.phase ~= "Boarding" then
 		return
 	end
-	if not settle(player, state) then
-		return
-	end
-	local losesContraband = state.lossPolicy == "LoseUnsecuredContraband"
-	local lost: { Types.LootItem }, kept: { Types.LootItem } = {}, {}
-	for _, item in state.carried do
-		table.insert(if losesContraband and item.category == "Contraband" then lost else kept, item)
-	end
-	table.move(state.pouch.slots, 1, #state.pouch.slots, #kept + 1, kept) -- the pouch is never lost
-	ProfileService.bank(player, kept)
-
-	local recap: Types.DeathRecap = {
-		raidNumber = state.raidNumber,
-		lossPolicy = state.lossPolicy,
-		lostItems = lost,
-		keptItems = kept,
-		survivedSeconds = math.floor(now() - state.raidStartedAt),
-		cause = cause,
-	}
-	enterResults(player, state)
-	if player.Parent then
-		Remotes.ShowDeathRecap:FireClient(player, recap)
-	end
+	finishRaid(player, state, "Died", cause)
 end
 
 local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
@@ -170,8 +147,9 @@ local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid:
 			endRaid(player, raidId, "Knocked out")
 		end),
 	}
-	state.raidNumber = ProfileService.beginRaid(player)
-	state.lossPolicy = ProfileService.lossPolicyFor(state.raidNumber)
+	local profile = ProfileService.get(player)
+	profile.raidsStarted += 1
+	state.raidNumber = profile.raidsStarted
 	state.raidStartedAt = now()
 	state.phase = "Looting"
 	task.delay(PIER_REVEAL_SECONDS, revealPier, player, raidId)
@@ -183,6 +161,7 @@ local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason:
 		return
 	end
 	warn(`[RaidService] deployment failed: {reason}`)
+	Inventory.settle(ProfileService.get(player).holdings, state.raidId, "DeployFailed")
 	enterYacht(player, { requestId = "", action = "Deploy", ok = false, reason = "DeployFailed" })
 end
 
@@ -196,7 +175,7 @@ local function deploy(player: Player, state: Types.PlayerRaidState)
 		end
 		return
 	end
-	local humanoid = if loaded then CharacterService.prepare(player, state.kitId) else nil
+	local humanoid = if loaded then CharacterService.prepare(player, state.occupation) else nil
 	if humanoid then
 		beginRaid(player, state, humanoid)
 	else
@@ -210,6 +189,12 @@ local function onDeploy(player: Player): (boolean, string?)
 		return false, "NotOnYacht"
 	end
 	local state = newState("Deploying")
+	local holdings = ProfileService.get(player).holdings
+	local reserved, reason = Inventory.beginRaid(holdings, state.raidId)
+	if not reserved then
+		return false, reason
+	end
+	state.inventory = if holdings.raid then holdings.raid.inventory else nil
 	states[player] = state -- set before yielding so a second request is rejected
 	task.defer(deploy, player, state)
 	return true, nil
@@ -234,10 +219,6 @@ local function onReturnToYacht(player: Player): (boolean, string?)
 	end
 	enterYacht(player, nil)
 	return true, nil
-end
-
-function RaidService.getUnlockState(player: Player): Types.ExtractUnlockState
-	return ProfileService.unlockState(player)
 end
 
 function RaidService.start()
@@ -270,10 +251,19 @@ function RaidService.start()
 		task.spawn(onPlayerAdded, player)
 	end
 
+	game:BindToClose(function()
+		for player, state in states do
+			Inventory.settle(ProfileService.get(player).holdings, state.raidId, "Shutdown")
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		local state = states[player]
 		if state then
-			endRaid(player, state.raidId, "Disconnected") -- a disconnect counts as death under the same loss policy
+			if state.phase == "Deploying" then
+				Inventory.settle(ProfileService.get(player).holdings, state.raidId, "DeployFailed")
+			end
+			endRaid(player, state.raidId, "Disconnected") -- provisional: a disconnect counts as death
 		end
 		leaveRaidWorld(player)
 		states[player] = nil

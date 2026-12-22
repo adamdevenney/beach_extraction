@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
-local Kits = require(Shared:WaitForChild("Configs"):WaitForChild("Kits"))
+local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
 local WorldQuery = require(script.Parent.WorldQuery)
 
 local CharacterService = {}
@@ -37,16 +37,16 @@ function CharacterService.load(player: Player): (boolean, string?)
 	return ok, if ok then nil else tostring(err)
 end
 
--- Returns the living humanoid once it stands on the beach with its kit applied, or nil.
-function CharacterService.prepare(player: Player, kitId: Types.KitId): Humanoid?
+-- Returns the living humanoid once it stands on the beach with its occupation stats applied, or nil.
+function CharacterService.prepare(player: Player, occupationId: Types.OccupationId): Humanoid?
 	local character, humanoid = player.Character, WorldQuery.humanoid(player)
 	if not character or not humanoid or humanoid.Health <= 0 or not placeOnBeach(character) then
 		return nil
 	end
-	local kit = Kits.get(kitId)
-	humanoid.MaxHealth = kit.maxHealth
-	humanoid.Health = kit.maxHealth
-	humanoid.WalkSpeed = kit.walkSpeed
+	local occupation = Occupations.get(occupationId)
+	humanoid.MaxHealth = occupation.maxHealth
+	humanoid.Health = occupation.maxHealth
+	humanoid.WalkSpeed = occupation.walkSpeed
 	return humanoid
 end
 

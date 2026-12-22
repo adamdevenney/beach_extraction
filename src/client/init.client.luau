@@ -13,10 +13,12 @@ local GuiService = game:GetService("GuiService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Items = require(Shared:WaitForChild("Configs"):WaitForChild("Items"))
 
 local Controllers = script:WaitForChild("Controllers")
 local HudView = require(Controllers:WaitForChild("HudView"))
 local CameraView = require(Controllers:WaitForChild("CameraView"))
+local BagView = require(Controllers:WaitForChild("BagView"))
 
 local player = Players.LocalPlayer
 local BOAT = HudView.BOAT
@@ -25,7 +27,7 @@ local key = HudView.key
 
 local hud = HudView.build(player:WaitForChild("PlayerGui"))
 local toast, lobby, deployButton = hud.toast, hud.lobby, hud.deployButton
-local storeButton, extractButton = hud.storeButton, hud.extractButton
+local insureButton, bagButton, extractButton = hud.insureButton, hud.bagButton, hud.extractButton
 local resultPanel, resultTitle, resultBody, returnButton = hud.resultPanel, hud.resultTitle, hud.resultBody, hud.returnButton
 
 local state: Types.PlayerRaidState? = nil
@@ -77,6 +79,12 @@ local function send(remote: RemoteEvent, action: string, ...: any)
 	end)
 end
 
+local function insure(uid: string?)
+	send(Remotes.InsureItem, "InsureItem", uid)
+end
+
+local bag = BagView.build(hud.gui, insure)
+
 local function render()
 	local s = state
 	local phase = if s then s.phase else nil
@@ -85,12 +93,19 @@ local function render()
 	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else `{key("Enter")}DEPLOY`
 	resultPanel.Visible = phase == "Results"
 	GuiService.TouchControlsEnabled = inRaid
-	storeButton.Visible = inRaid
+	local inventory = if inRaid and s then s.inventory else nil
+	bagButton.Visible = inventory ~= nil
+	insureButton.Visible = false
+	if inventory then
+		bag.render(inventory)
+		bagButton.Text = `{key("B")}Bag {BagView.used(inventory)}/{inventory.bagSlots}`
+		insureButton.Visible = inventory.insuredUid == nil and #bag.eligible > 0
+		insureButton.Text = `{key("F")}Insure find`
+	else
+		bag.panel.Visible = false
+	end
 	extractButton.Visible = s ~= nil and s.pierRevealed and phase == "Looting"
 	extractButton.Text = `{BOAT} {key("G")}Board`
-	if s then
-		storeButton.Text = `{key("F")}Pouch {#s.pouch.slots}/{s.pouch.capacity}`
-	end
 end
 
 local function updateCamera()
@@ -113,10 +128,14 @@ local function deploy()
 	end
 end
 
-local function store()
-	if storeButton.Visible then
-		send(Remotes.TransferLoot, "TransferLoot", nil)
+local function insureBest()
+	if insureButton.Visible then
+		insure(nil)
 	end
+end
+
+local function toggleBag()
+	bag.panel.Visible = bagButton.Visible and not bag.panel.Visible
 end
 
 local function extract()
@@ -129,17 +148,18 @@ local function returnToYacht()
 	end
 end
 
-local function itemNames(items: { Types.LootItem }): string
+local function itemNames(items: { Types.ItemInstance }): string
 	local names = {}
 	for _, item in items do
-		table.insert(names, item.displayName)
+		table.insert(names, Items.get(item.itemId).displayName)
 	end
 	return if #names > 0 then table.concat(names, ", ") else "nothing"
 end
 
 local REASONS: { [string]: string } = {
-	PouchFull = "Pouch full",
-	NothingToStore = "Nothing to store",
+	BagFull = "Bag full",
+	LoanerItem = "Loaned gear can't be insured",
+	NothingToInsure = "Nothing to insure",
 	TooFar = "Get closer",
 	TakenByOther = "Someone got there first",
 	AlreadyLooted = "Already opened",
@@ -155,12 +175,13 @@ Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRa
 		if inFlight[result.action] == result.requestId then
 			inFlight[result.action] = nil
 		end
-		if result.ok and result.action == "TransferLoot" and result.reason == nil then
-			cue("PouchSnap") -- snap only on confirmed storage
-			showToast("Secured in pouch")
+		if result.ok and result.action == "InsureItem" and result.reason == nil then
+			cue("PouchSnap") -- only once the server confirms
+			showToast("Item insured")
 		elseif result.ok and result.action == "LootSuitcase" then
-			local newest = newState.carried[#newState.carried]
-			showToast(if newest then `Found: {newest.displayName}` else "Opened")
+			local items = if newState.inventory then newState.inventory.items else {}
+			local newest = items[#items]
+			showToast(if newest then `Found: {Items.get(newest.itemId).displayName}` else "Opened")
 		elseif result.ok and result.action == "StartExtract" then
 			showToast(`{BOAT} Boarding… hold position`)
 		elseif not result.ok then
@@ -185,41 +206,28 @@ Remotes.PierMarkerUpdated.OnClientEvent:Connect(function(data: Types.PierMarker)
 	showToast(`{BOAT} Pier 3 is open. Pool deck or service corridor?`)
 end)
 
-local POLICY_TEXT: { [Types.LossPolicy]: string } = {
-	ProtectAll = "First raid: everything you found is protected.",
-	OptionalRisk = "Second raid: everything you found is protected.",
-	LoseUnsecuredContraband = "Contraband outside the pouch is lost.",
-}
-
-Remotes.ShowDeathRecap.OnClientEvent:Connect(function(recap: Types.DeathRecap)
-	resultTitle.Text = "Lost at the resort"
-	resultBody.Text = `{recap.cause} after {recap.survivedSeconds}s\n{POLICY_TEXT[recap.lossPolicy]}\n`
-		.. `Kept: {itemNames(recap.keptItems)}\nLost: {itemNames(recap.lostItems)}`
-end)
-
-Remotes.ExtractionComplete.OnClientEvent:Connect(function(unlock: Types.ExtractUnlockState, secured: { Types.LootItem })
-	resultTitle.Text = `{BOAT} Extracted`
-	local lines = { `Extraction #{unlock.successfulExtracts}`, `Secured: {itemNames(secured)}` }
-	if unlock.villaWatchDisplayed then
-		table.insert(lines, "The gold watch is on display in your villa.")
-	end
-	if unlock.crewInviteOffered then
-		table.insert(lines, "Crew invites and weekly yacht repairs are open.")
-	end
-	if unlock.cosmeticsUnlocked then
-		table.insert(lines, "Resort boutique unlocked.")
-	end
-	resultBody.Text = table.concat(lines, "\n")
+Remotes.RaidResults.OnClientEvent:Connect(function(summary: Types.RaidSummary)
+	local extracted = summary.outcome == "Extracted"
+	resultTitle.Text = if extracted then `{BOAT} Extracted` else "Lost at the resort"
+	resultBody.Text = table.concat({
+		`{summary.cause or "Boarded"} after {summary.survivedSeconds}s`,
+		`Banked: {itemNames(summary.items.banked)}`,
+		`{if extracted then "Equipment kept" else "Kept by insurance"}: {itemNames(summary.items.kept)}`,
+		`Lost: {itemNames(summary.items.lost)}`,
+	}, "\n")
 end)
 
 -- Every action has a thumb-sized button and a key.
 deployButton.Activated:Connect(deploy)
-storeButton.Activated:Connect(store)
+insureButton.Activated:Connect(insureBest)
+bagButton.Activated:Connect(toggleBag)
+bag.closeButton.Activated:Connect(toggleBag)
 extractButton.Activated:Connect(extract)
 returnButton.Activated:Connect(returnToYacht)
 
 local KEYS: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.F] = store,
+	[Enum.KeyCode.F] = insureBest,
+	[Enum.KeyCode.B] = toggleBag,
 	[Enum.KeyCode.G] = function() if extractButton.Visible then extract() end end,
 	[Enum.KeyCode.Return] = function()
 		deploy()
@@ -230,6 +238,11 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	local action = if processed then nil else KEYS[input.KeyCode]
 	if action then
 		action()
+	elseif not processed and bag.panel.Visible then
+		local uid = bag.eligible[input.KeyCode.Value - Enum.KeyCode.Zero.Value]
+		if uid then
+			insure(uid)
+		end
 	end
 end)
 

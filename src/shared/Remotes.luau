@@ -24,15 +24,14 @@ local Remotes = {
 	-- Client -> server. First argument is always a requestId string, reused on retry.
 	Deploy = resolve("Deploy"), -- (requestId)
 	LootSuitcase = resolve("LootSuitcase"), -- (requestId, suitcaseId)
-	TransferLoot = resolve("TransferLoot"), -- (requestId, itemUid?) nil = one-tap: most valuable item
+	InsureItem = resolve("InsureItem"), -- (requestId, itemUid?) nil = one-tap: most valuable eligible item
 	StartExtract = resolve("StartExtract"), -- (requestId)
 	ReturnToYacht = resolve("ReturnToYacht"), -- (requestId) leave the results screen
 
 	-- Server -> client.
 	RaidStateUpdated = resolve("RaidStateUpdated"), -- (PlayerRaidState, ActionResult?)
 	PierMarkerUpdated = resolve("PierMarkerUpdated"), -- (PierMarker)
-	ShowDeathRecap = resolve("ShowDeathRecap"), -- (DeathRecap)
-	ExtractionComplete = resolve("ExtractionComplete"), -- (ExtractUnlockState, { LootItem })
+	RaidResults = resolve("RaidResults"), -- (RaidSummary)
 }
 
 return Remotes

@@ -1,15 +1,16 @@
 --!strict
--- LootService.luau: coral suitcase loot and one-tap transfer into the 2-slot waterproof pouch.
--- Server-authoritative: checks distance, phase and claims. Each suitcase pays out once and each item uid moves once.
+-- LootService.luau: coral suitcase loot and the insurance request.
+-- Server-authoritative: checks distance, phase, bag space and claims. Each suitcase pays out once.
 
 local CollectionService = game:GetService("CollectionService")
-local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local LootTable = require(Shared:WaitForChild("Configs"):WaitForChild("LootTable"))
+local Inventory = require(script.Parent.Inventory)
+local ProfileService = require(script.Parent.ProfileService)
 local RequestGuard = require(script.Parent.RequestGuard)
 local WorldQuery = require(script.Parent.WorldQuery)
 
@@ -39,20 +40,6 @@ local function findSuitcase(suitcaseId: string): (Vector3?, boolean)
 	return nil, false
 end
 
-local function newItem(itemId: string): Types.LootItem?
-	local def = LootTable.getItem(itemId)
-	if not def then
-		return nil
-	end
-	return {
-		uid = HttpService:GenerateGUID(false),
-		itemId = def.itemId,
-		displayName = def.displayName,
-		category = def.category,
-		value = def.value,
-	}
-end
-
 -- Opens a suitcase for this player. Does not yield, so two clients cannot both claim the same key.
 function LootService.lootSuitcase(player: Player, state: Types.PlayerRaidState, suitcaseId: unknown): (boolean, string?)
 	if state.phase ~= "Looting" then
@@ -75,53 +62,23 @@ function LootService.lootSuitcase(player: Player, state: Types.PlayerRaidState, 
 		return false, if claimedBy == player.UserId then "AlreadyLooted" else "TakenByOther"
 	end
 
-	local item = newItem(LootTable.rollCoralSuitcase(state.raidNumber, rng))
-	if not item then
-		return false, "BadItem"
+	local item = Inventory.create(LootTable.rollCoralSuitcase(state.raidNumber, rng), "Scavenged")
+	local added, reason = Inventory.addFind(ProfileService.get(player).holdings, item)
+	if not added then
+		return false, reason -- the suitcase stays unclaimed, so nothing is destroyed when the bag is full
 	end
 	claims[key] = player.UserId
-	table.insert(state.carried, item)
 	return true, nil
 end
 
--- Moves one carried item into the pouch. itemUid nil = one-tap: store the most valuable carried item.
-function LootService.transferLoot(state: Types.PlayerRaidState, itemUid: unknown): (boolean, string?)
+local function insureItem(player: Player, state: Types.PlayerRaidState, itemUid: unknown): (boolean, string?)
 	if state.phase ~= "Looting" and state.phase ~= "Boarding" then
 		return false, "NotInRaid"
 	end
 	if itemUid ~= nil and (type(itemUid) ~= "string" or #itemUid > MAX_ID_LENGTH) then
 		return false, "BadItem"
 	end
-	for _, item in state.pouch.slots do
-		if item.uid == itemUid then
-			return true, "AlreadySecured" -- idempotent: nothing moves twice
-		end
-	end
-	if #state.pouch.slots >= state.pouch.capacity then
-		return false, "PouchFull"
-	end
-
-	local index: number? = nil
-	for i, item in state.carried do
-		if itemUid ~= nil then
-			if item.uid == itemUid then
-				index = i
-				break
-			end
-		elseif index == nil or item.value > state.carried[index].value then
-			index = i
-		end
-	end
-	if index == nil then
-		return false, if itemUid ~= nil then "NotCarried" else "NothingToStore"
-	end
-
-	local item = table.remove(state.carried, index)
-	if not item then
-		return false, "NotCarried"
-	end
-	table.insert(state.pouch.slots, item)
-	return true, nil
+	return Inventory.insure(ProfileService.get(player).holdings, itemUid :: string?)
 end
 
 -- Drops instanced claims when a raid settles so the table does not grow forever.
@@ -155,13 +112,13 @@ function LootService.start(deps: Deps)
 		end)
 	end)
 
-	Remotes.TransferLoot.OnServerEvent:Connect(function(player: Player, requestId: unknown, itemUid: unknown)
-		RequestGuard.run(player, requestId, "TransferLoot", deps.push, function()
+	Remotes.InsureItem.OnServerEvent:Connect(function(player: Player, requestId: unknown, itemUid: unknown)
+		RequestGuard.run(player, requestId, "InsureItem", deps.push, function()
 			local state = deps.getState(player)
 			if not state then
 				return false, "NoRaid"
 			end
-			return LootService.transferLoot(state, itemUid)
+			return insureItem(player, state, itemUid)
 		end)
 	end)
 end
