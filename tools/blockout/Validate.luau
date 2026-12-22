@@ -23,6 +23,15 @@ local function floorBelow(x: number, fromY: number, z: number, depth: number): R
 	return workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -depth, 0), solidRay)
 end
 
+-- Box queries test bounding boxes, which overstate upright cylinders.
+local function besideCylinder(part: BasePart, center: Vector3, reach: number): boolean
+	if not part:IsA("Part") or part.Shape ~= Enum.PartType.Cylinder or math.abs(part.CFrame.RightVector.Y) < 0.99 then
+		return false
+	end
+	local offset = (part.Position - center) * Vector3.new(1, 0, 1)
+	return offset.Magnitude > part.Size.Y / 2 + reach
+end
+
 -- Collidable parts (invisible guards included) inside a box.
 local function blockers(center: Vector3, size: Vector3): { BasePart }
 	return workspace:GetPartBoundsInBox(CFrame.new(center), size, solidBox)
@@ -139,7 +148,7 @@ end
 local function walkRoute(r: Report, name: string, points: { { number } })
 	local length, floorY = 0, nil :: number?
 	local problems: { [string]: boolean } = {}
-	local jumps = 0
+	local jumps, lastJump = 0, ""
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
 		local dx, dz = b[1] - a[1], b[2] - a[2]
@@ -158,17 +167,21 @@ local function walkRoute(r: Report, name: string, points: { { number } })
 				problems[`unclimbable rise {string.format("%.1f", y - floorY)} near ({math.floor(x)}, {math.floor(z)})`] = true
 			elseif floorY and y - floorY > 1.25 then
 				jumps += 1
+				lastJump = ` (last near {math.floor(x)}, {math.floor(z)})`
 			end
 			floorY = y
 			-- Box spans floor+1.3 .. floor+5.5: 1-stud stair risers (walk-up limit 1.25) must not read as blockers.
 			for _, part in blockers(Vector3.new(x, y + 3.4, z), Vector3.new(2, 4.2, 2)) do
+				if besideCylinder(part, Vector3.new(x, y, z), 1) then
+					continue
+				end
 				problems[`blocked by {part:GetFullName()} near ({math.floor(x)}, {math.floor(z)})`] = true
 			end
 		end
 	end
 	r.routes[name] = length
 	local seconds = length / Metrics.WALK_SPEED
-	local summary = `route {name}: {math.floor(length)} studs, {string.format("%.1f", seconds)}s at {Metrics.WALK_SPEED} studs/s, {jumps} jump-up steps`
+	local summary = `route {name}: {math.floor(length)} studs, {string.format("%.1f", seconds)}s at {Metrics.WALK_SPEED} studs/s, {jumps} jump-up steps{lastJump}`
 	local list = {}
 	for p in problems do
 		table.insert(list, p)

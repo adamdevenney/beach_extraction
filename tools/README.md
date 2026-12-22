@@ -30,7 +30,7 @@ Studio MCP alternative to the drag in step 2: copy the `.rbxm` into Studio's `co
 `execute_luau` (Edit) use `game:GetObjects("rbxasset://ResortBlockout.rbxm")[1]` and parent it to `ServerStorage`
 (destroy any older copy first). Delete the copied file from `content` afterwards.
 
-Other entry points: `.place()` rebuilds only the arrival points and loot containers (`Placement.luau`) and leaves the
+Other entry points: `.survey()` measures the island (see below). `.place()` rebuilds only the arrival points and loot containers (`Placement.luau`) and leaves the
 level geometry untouched. `.clear()` removes all generated content. `.validate()` re-runs QA without rebuilding.
 
 ## What a rebuild replaces
@@ -41,7 +41,9 @@ level geometry untouched. `.clear()` removes all generated content. `.validate()
   warning, so `WorldQuery` resolves exactly one instance.
 - The Baseplate template's `Baseplate` (top at Y 0, which buries the beach) and `SpawnLocation` (inside the arcade) are
   moved to the same folder. `SpawnService` chooses where characters arrive, so no SpawnLocation is needed.
-- Global settings (Lighting, Terrain, StreamingEnabled) are left alone.
+- Terrain is generated. A rebuild clears and rewrites all of it, so hand sculpting is lost. The builder marks its terrain
+  with the attribute `ResortIsland` and refuses to run if it finds terrain it did not make. It owns material slots 40–46
+  and sets the four water properties in `Ground.luau`. Lighting and streaming settings are left alone.
 
 ## Studio contract it satisfies
 
@@ -54,6 +56,27 @@ level geometry untouched. `.clear()` removes all generated content. `.validate()
 | `workspace.Spawns.<SpawnId>` | 8 invisible markers, tag `SpawnPoint`, attributes `SpawnId`, `Area` | `SpawnWorld` |
 | `ResortBlockout.Loot.<ContainerId>` | 28 models, tag `LootContainer`, attributes `ContainerId`, `Location`, one-tap `ProximityPrompt` | `LootWorld` |
 
+## Island and districts
+
+`Land.luau` holds the island as data: coastline, hills, building sites, paths, rocks and tunnel voids. `Shape.luau` turns
+that into a height for any point, and `Ground.luau` writes it as terrain and walls the coast with invisible guards.
+Change the island in `Land.luau`, then rebuild. Builds are deterministic.
+
+| Module | District |
+|---|---|
+| `Beach`, `Plaza`, `Arrival`, `Hotel`, `HotelUpper`, `Service`, `Marina` | the original resort |
+| `Garden`, `Tunnels` | botanical courtyard and upper terrace; maintenance tunnels below them |
+| `Promenade`, `Villas` | seven shops with rear alleys; four villas (Arcade, Tower, Court, Roof) |
+| `Staff`, `Spa` | laundry, kitchen, dormitory, delivery yard; cliffside spa, cove, grotto, cliff lookout |
+| `Flora`, `Greenery`, `Build` | planting kit, seeded planting, shared construction helpers |
+
+- **Future sites:** `ResortBlockout.FutureSites` holds invisible markers with attribute `FutureSite` = `Extraction`, `Loot`
+  or `Spawn`. Nothing in the game reads them yet.
+- **Vegetation:** plant models carry `VegetationRole` = `Decor`, `Concealment` or `Landmark`. A graphics preset may thin
+  `Decor`, but must keep `Concealment` for every player.
+- **Measuring:** `.survey()` prints the island size and the walking distance from each district to Pier 3, and warns about
+  any district or future site that cannot be reached.
+
 ## Layout and metrics
 
 Metrics live in `blockout/Metrics.luau`. Routes are timed at walk speed 16, the slowest kit. Doors are 9 studs high
@@ -65,8 +88,8 @@ studs. Anything players must not stand on sits above jump height (7.2).
 - **Protected route:** forecourt → reception → service corridor (dog-legs through the goods-lift hub) → maintenance
   courtyard → service dock → pontoon walkway around the yacht's bow → Pier 3 from the east.
 - **Flanks:** lobby ↔ arcade, kitchen ↔ breakfast hall ↔ arcade, courtyard gate ↔ pool bar, terrace ↔ promenade.
-- **Expansion connections** (`ResortBlockout.Expansion`, attribute `ExpansionConnection`): town road (south),
-  courtyard service gate (south), west cove, east breakwater, marina mouth. All are closed today.
+- **Expansion connections** (`ResortBlockout.Expansion`, attribute `ExpansionConnection`): west cove, east breakwater and
+  marina mouth. All are closed today.
 
 Change a route's geometry and you must update `Metrics.Routes` too; `Validate` walks those waypoints.
 
@@ -92,3 +115,5 @@ lists solid blocks that overlap. This is a static check: it does not replace a p
 
 `Placement.validate` checks that each container rests on the ground, touches nothing and can be reached on foot from the
 beach, and that each arrival point is clear and has a walking route to the extraction.
+
+The coast guards have `CanQuery = false`, so raycasts pass through them. Turn it on temporarily to test for gaps.

@@ -89,6 +89,8 @@ local function buildFurniture(model: Model)
 	for i = 0, 8 do
 		Props.lamp(model, `PromenadeLamp{i}`, -90 + i * 26, Y.Plaza, 116.5)
 	end
+	-- Tall hedge closes the view along the promenade from the north beach.
+	Kit.box(model, "PromenadeHedge", -87, Y.Plaza, 100, -84, Metrics.FULL_COVER, 113, S.Hedge)
 	Props.palm(model, "DeckPalmW", -90, Y.Plaza, 62, 22, 10, 100)
 	Props.palm(model, "DeckPalmE", 110, Y.Plaza, 72, 19, 7, 220)
 

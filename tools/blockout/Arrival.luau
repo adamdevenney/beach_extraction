@@ -1,7 +1,8 @@
 --!strict
--- Arrival.luau: hotel forecourt, porte-cochère canopy at reception and the closed town road (expansion connection).
+-- Arrival.luau: hotel forecourt, porte-cochère canopy at reception and the head of the road inland.
 -- Entry to the protected service route: beach stair or terrace stair -> forecourt -> reception.
 
+local Build = require(script.Parent.Build)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Metrics = require(script.Parent.Metrics)
@@ -15,12 +16,16 @@ local Arrival = {}
 local function buildBounds(model: Model)
 	-- Walls sit just outside the paving, so they run down to the base instead of floating.
 	local h, b = 9, Y.SeaFloor
-	Kit.box(model, "WestWall", -172, b, -126, -170, h, -50, S.Wall)
+	-- Open to the shopping street (west), the hotel garden (east) and the road inland (south).
+	Kit.box(model, "WestWallN", -172, b, -64, -170, h, -50, S.Wall)
+	Kit.box(model, "WestWallS", -172, b, -92, -170, h, -87, S.Wall)
 	Kit.box(model, "SouthWallW", -170, b, -92, -152, h, -90, S.Wall)
 	Kit.box(model, "SouthWallE", -120, b, -92, -88.5, h, -90, S.Wall)
-	Kit.box(model, "HotelCornerWall", -90, b, -90, -88.5, h, -70, S.Wall)
-	Kit.box(model, "RoadWallW", -152, b, -126, -150, h, -92, S.Wall)
-	Kit.box(model, "RoadWallE", -122, b, -126, -120, h, -92, S.Wall)
+	Kit.box(model, "HotelCornerFoot", -90, b, -90, -88.5, Y.Plaza, -70, S.Wall)
+	Kit.wall(model, "HotelCornerWall", "z", -90, -88.5, -90, -70, Y.Plaza, 12, { { -86, -75, 10 } }, S.Wall)
+	Build.arch(model, "z", -90, -88.5, -86, -75, 10, 5, S.Wall)
+	Kit.box(model, "RoadWallW", -152, b, -112, -150, h, -92, S.Wall)
+	Kit.box(model, "RoadWallE", -122, b, -112, -120, h, -92, S.Wall)
 end
 
 local function buildCanopy(model: Model)
@@ -48,13 +53,10 @@ function Arrival.build(ctx: Kit.Ctx)
 	Props.crate(model, "ShuttleVan", -118, -84, -102, -74, Y.Plaza, 8, C.White)
 	Props.palm(model, "PalmForecourt", -162, Y.Plaza, -78, 21, 8, 20)
 
-	-- Town road: closed by evacuation barriers. A future district joins here.
+	-- Evacuation barriers narrow the road inland without closing it.
 	local barrier = Kit.model(model, "RoadBarrier")
-	Kit.box(barrier, "JerseyW", -150, Y.Plaza, -120, -137, 3, -118, S.Concrete)
-	Kit.box(barrier, "JerseyE", -135, Y.Plaza, -120, -122, 3, -118, S.Concrete)
-	Kit.sign(barrier, "Sign", -143, 3, -119.2, -129, 6, -118.8, Enum.NormalId.Back, "ROAD CLOSED · EVACUATION", C.Petrol, C.Ivory)
-	Kit.guard(barrier, "Guard", -150, Y.Plaza, -126, -122, 30, -124)
-	Kit.expansion(ctx, "TownRoad", -136, Y.Plaza, -124, "Town district via the coast road (south)")
+	Kit.box(barrier, "JerseyW", -150, Y.Plaza, -120, -142, 3, -118, S.Concrete)
+	Kit.box(barrier, "JerseyE", -131, Y.Plaza, -120, -122, 3, -118, S.Concrete)
 end
 
 return Arrival

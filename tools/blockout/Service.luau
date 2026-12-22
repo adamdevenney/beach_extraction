@@ -20,7 +20,7 @@ local function buildCourtyard(model: Model)
 	Kit.wall(model, "NorthWall", "x", -13.5, -12, 70, 140, Y.Plaza, 9, { { 96, 106, 9 } }, S.Wall)
 	Kit.box(model, "SouthFoundation", 68.5, FLOOR, -81.5, 141.5, Y.Plaza, -80, S.Wall)
 	Kit.wall(model, "SouthWall", "x", -81.5, -80, 68.5, 141.5, Y.Plaza, 9, { { 110, 122, 9 } }, S.Wall)
-	Kit.box(model, "ServiceGate", 110, Y.Plaza, -81.2, 122, 8.5, -80.3, S.Petrol)
+	Kit.box(model, "ServiceGate", 122.5, Y.Plaza, -82.4, 134.5, 8.5, -81.6, S.Petrol) -- slid open: the road to the staff quarters
 	Kit.box(model, "WestWall", 68.5, FLOOR, -80, 70, 9, -70, S.Wall)
 	-- Waterside: low walls with a stair gap down to the dock; guards where the drop is into the marina.
 	Kit.box(model, "LowWallS", 138.5, Y.Plaza, -80, 140, Metrics.LOW_COVER, -74, S.Wall)
@@ -47,6 +47,7 @@ local function buildDock(model: Model)
 	Kit.steps(model, "CourtyardStair", "x", 1, 140, -74, -58, { -1, -2 }, 2, FLOOR, S.Concrete)
 	Kit.box(model, "WharfStripS", 140, FLOOR, -80, 144, Y.Dock, -74, S.Concrete)
 	Kit.box(model, "WharfStripN", 140, FLOOR, -58, 144, Y.Dock, -45, S.Concrete)
+	Kit.steps(model, "StaffStair", "z", -1, -80, 150, 162, { -2, -1 }, 2, FLOOR, S.Concrete) -- up to the staff quarters
 	Kit.guard(model, "NorthGuard", 140, Y.Dock, -45, 190, Y.Dock + GUARD_UP, -44.5)
 	Kit.guard(model, "EastGuardS", 190, Y.Dock, -80, 190.5, Y.Dock + GUARD_UP, -56)
 	Kit.guard(model, "EastGuardN", 190, Y.Dock, -48, 190.5, Y.Dock + GUARD_UP, -45)
@@ -81,7 +82,6 @@ function Service.build(ctx: Kit.Ctx)
 	buildCourtyard(Kit.model(ctx.root, "Courtyard"))
 	buildDock(Kit.model(ctx.root, "ServiceDock"))
 	buildWalkway(Kit.model(ctx.root, "ServiceWalkway"))
-	Kit.expansion(ctx, "ServiceRoad", 116, Y.Plaza, -84, "Service road and staff village (south, through the courtyard gate)")
 end
 
 return Service

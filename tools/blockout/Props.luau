@@ -21,10 +21,14 @@ function Props.palm(parent: Instance, name: string, x: number, y: number, z: num
 	local trunk = Kit.block(model, "Trunk", Vector3.new(height, 1.4, 1.4), CFrame.lookAt(mid, top) * CFrame.Angles(0, math.rad(90), 0), S.Trunk)
 	trunk.Shape = Enum.PartType.Cylinder
 	trunk.Size = Vector3.new(height, 1.4, 1.4) -- re-apply after the shape change
-	for k = 0, 5 do
-		local a = h + math.rad(k * 60 + 15)
-		local cf = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(-22 - (k % 2) * 10), 0, 0) * CFrame.new(0, 0, -3.6)
-		Kit.block(model, `Frond{k}`, Vector3.new(2.4, 0.3, 7.5), cf, if k % 2 == 0 then S.Foliage else S.FoliageDark)
+	for k = 0, 6 do
+		local a = h + math.rad(k * 51.4 + 15)
+		local lift, reach = 12 + (k * 37 % 25), 0.17 * height + 2
+		local inner = CFrame.new(top) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(lift), 0, 0)
+		local outer = inner * CFrame.new(0, 0, -reach * 0.8) * CFrame.Angles(math.rad(-lift - 30), 0, 0)
+		local s = if k % 2 == 0 then S.Leaf else S.LeafDark
+		Kit.blob(model, `Frond{k}`, Vector3.new(1.7, 0.35, reach * 1.25), inner * CFrame.new(0, 0, -reach / 2), s)
+		Kit.blob(model, `Tip{k}`, Vector3.new(1.5, 0.3, reach * 1.6), outer * CFrame.new(0, 0, -reach * 0.5), s)
 	end
 	Kit.ball(model, "Crown", top, 1.8, S.FoliageDark)
 end

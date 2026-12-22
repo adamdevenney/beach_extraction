@@ -42,16 +42,19 @@ local function style(color: Color3, extra: { [string]: any }?): Style
 end
 
 local DECOR = { collide = false, query = false }
+local M = Enum.Material
+local LEAF = { material = M.LeafyGrass, collide = false, query = false, overlap = true }
+local SPRIG = { material = M.LeafyGrass, collide = false, query = false, shadow = false, overlap = true }
 
 Kit.S = {
-	Wall = style(C.Ivory),
-	WallShade = style(C.IvoryShade),
-	Deck = style(C.Deck),
-	Promenade = style(C.Promenade),
+	Wall = style(C.Ivory, { material = M.Plaster }),
+	WallShade = style(C.IvoryShade, { material = M.Plaster }),
+	Deck = style(C.Deck, { material = M.Limestone }),
+	Promenade = style(C.Promenade, { material = M.Limestone }),
 	Sand = style(C.Sand, { material = Enum.Material.Sand }),
 	WetSand = style(C.WetSand, { material = Enum.Material.Sand }),
-	Timber = style(C.Timber),
-	Concrete = style(C.Concrete),
+	Timber = style(C.Timber, { material = M.WoodPlanks }),
+	Concrete = style(C.Concrete, { material = M.Concrete }),
 	Asphalt = style(C.Asphalt),
 	PoolTile = style(C.PoolTile),
 	Water = style(C.Pool, { collide = false, query = false, transparency = 0.35, shadow = false }),
@@ -62,11 +65,24 @@ Kit.S = {
 	CoralDecor = style(C.Coral, { collide = false, query = false, overlap = true }),
 	Petrol = style(C.Petrol),
 	Rescue = style(C.Rescue),
-	Hedge = style(C.Foliage),
-	Foliage = style(C.Foliage, { collide = false, query = false, overlap = true }),
-	FoliageDark = style(C.FoliageDark, { collide = false, query = false, overlap = true }),
-	Trunk = style(C.Trunk, { overlap = true }),
+	Hedge = style(C.Foliage, { material = M.LeafyGrass }),
+	Foliage = style(C.Leaf, LEAF),
+	FoliagePale = style(C.LeafPale, LEAF),
+	Leaf = style(C.Leaf, SPRIG), -- small leaves cast no shadow
+	LeafDark = style(C.LeafDeep, SPRIG),
+	LeafPale = style(C.LeafPale, SPRIG),
+	FoliageDark = style(C.LeafDeep, LEAF),
+	Bougainvillea = style(C.Bougainvillea, SPRIG),
+	Trunk = style(C.Trunk, { material = M.Wood, overlap = true }),
+	Bark = style(C.Bark, { material = M.Wood, overlap = true }),
 	Rock = style(C.Rock, { material = Enum.Material.Slate, overlap = true }),
+	Limestone = style(C.Limestone, { material = M.Limestone, overlap = true }),
+	Terracotta = style(C.Terracotta, { material = M.ClayRoofTiles, overlap = true }),
+	Shutter = style(C.Shutter, { material = M.WoodPlanks, collide = false, query = false, overlap = true }),
+	TimberDecor = style(C.Timber, { material = M.WoodPlanks, collide = false, query = false, overlap = true }),
+	TimberScreen = style(C.Shutter, { material = M.WoodPlanks, overlap = true }),
+	CaveRock = style(Color3.fromRGB(150, 141, 124), { material = M.Rock, overlap = true }),
+	Canvas = style(C.Canvas, { material = M.Fabric, collide = false, query = false, overlap = true }),
 	Steel = style(C.Steel),
 	SteelDecor = style(C.Steel, DECOR),
 	White = style(C.White),
@@ -134,6 +150,15 @@ function Kit.ball(parent: Instance, name: string, center: Vector3, diameter: num
 	p.Size = Vector3.one * diameter
 	p.CFrame = CFrame.new(center)
 	apply(p, name, s, parent)
+	return p
+end
+
+-- Ellipsoid of the given size: crowns, leaves and hanging creepers. The part itself stays a plain box.
+function Kit.blob(parent: Instance, name: string, size: Vector3, cf: CFrame, s: Style): Part
+	local p = Kit.block(parent, name, size, cf, s)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
 	return p
 end
 

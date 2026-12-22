@@ -14,12 +14,21 @@ local HotelUpper = require(script.HotelUpper)
 local Plaza = require(script.Plaza)
 local Service = require(script.Service)
 local Marina = require(script.Marina)
+local Garden = require(script.Garden)
+local Greenery = require(script.Greenery)
+local Ground = require(script.Ground)
+local Promenade = require(script.Promenade)
+local Spa = require(script.Spa)
+local Staff = require(script.Staff)
+local Survey = require(script.Survey)
+local Tunnels = require(script.Tunnels)
+local Villas = require(script.Villas)
 local Placement = require(script.Placement)
 local Validate = require(script.Validate)
 
 local ResortBlockout = {}
 
-ResortBlockout.VERSION = "0.1.0"
+ResortBlockout.VERSION = "0.2.0"
 
 -- workspace container -> generated child it must hold (src/server/Services: RaidService, WorldQuery).
 local CONTRACT: { [string]: string } = { Spawns = "Beach", Landmarks = "Yacht", Extracts = "Pier3" }
@@ -53,6 +62,7 @@ end
 
 function ResortBlockout.clear(): number
 	local removed = 0
+	Ground.clear()
 	for _, child in workspace:GetChildren() do
 		if isGenerated(child) then
 			child:Destroy()
@@ -110,6 +120,15 @@ local function construct(): Model
 	Plaza.build(ctx)
 	Service.build(ctx)
 	Marina.build(ctx)
+	Garden.build(ctx)
+	Tunnels.build(ctx)
+	Promenade.build(ctx)
+	Staff.build(ctx)
+	Villas.build(ctx)
+	Spa.build(ctx)
+	Greenery.build(ctx)
+	Ground.buildGuards(root)
+	Ground.write()
 	root.Parent = workspace
 	Placement.build(ctx.spawns, root)
 
@@ -183,6 +202,20 @@ function ResortBlockout.place(): number
 		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
 	end
 	return ResortBlockout.validate()
+end
+
+-- Measures the finished island. Yields for several seconds while it finds walking routes.
+function ResortBlockout.survey(): number
+	local root = workspace:FindFirstChild("ResortBlockout")
+	assert(root and isGenerated(root), "[ResortBlockout] build the resort first")
+	local lines, issues = Survey.run(root)
+	for _, line in lines do
+		print(`[ResortBlockout] survey  {line}`)
+	end
+	for _, line in issues do
+		warn(`[ResortBlockout] ISSUE {line}`)
+	end
+	return #issues
 end
 
 return ResortBlockout

@@ -1,5 +1,5 @@
 --!strict
--- Marina.luau: sea, piers 1-3, moored boats, harbour office, breakwater light, the yacht landmark and the Pier 3 extract.
+-- Marina.luau: piers 1-3, moored boats, harbour office, breakwater light, the yacht landmark and the Pier 3 extract.
 -- Pier 3 has two approaches: west from the quay stair (exposed route) and east from the service walkway.
 
 local Kit = require(script.Parent.Kit)
@@ -23,28 +23,11 @@ local PIERS = {
 }
 
 local function buildSea(model: Model)
-	local water = { -- x0, z0, x1, z1
-		Sea = { -420, 152, 420, 460 },
-		Front = { -150, 120, 300, 152 },
-		Shallows = { -330, 144, -150, 152 },
-		MarinaN = { QUAY_X, -45, 300, 120 },
-		MarinaS = { 190, -80, 300, -45 },
-		East = { 300, -80, 420, 152 },
-	}
-	for name, r in water do
-		Kit.box(model, `Water{name}`, r[1], Y.Sea - 0.5, r[2], r[3], Y.Sea, r[4], S.Sea)
-		if name ~= "Shallows" then
-			Kit.box(model, `Floor{name}`, r[1], Y.SeaFloor - 2, r[2], r[3], Y.SeaFloor, r[4], S.SeaFloor)
-		end
-	end
-	Kit.box(model, "BasinSouthWall", 141.5, Y.SeaFloor, -82, 300, -1, -80, S.Concrete)
-	for i, r in { { 306, -40, 15 }, { 304, 30, -10 }, { 308, 100, 20 } } do
-		Kit.block(model, `Breakwater{i}`, Vector3.new(18, 14, 64), CFrame.new(r[1], -8, r[2]) * CFrame.Angles(0, math.rad(r[3]), 0), S.Rock)
-	end
+	Kit.box(model, "BasinSouthWall", 162, Y.SeaFloor, -82, 192, -1, -80, S.Concrete)
 	local light = Kit.model(model, "HarbourLight")
 	Kit.cyl(light, "Tower", 306, -2, 140, 3, 24, S.White)
 	Kit.cyl(light, "Lantern", 306, 24, 140, 2.2, 28, S.Petrol)
-	Kit.box(light, "Footing", 298, Y.SeaFloor, 132, 314, -2, 148, S.Rock)
+	Kit.box(light, "Footing", 301, Y.SeaFloor, 135, 311, -2, 145, S.Rock)
 end
 
 local function buildPier(model: Model, p: { name: string, z0: number, z1: number, xEnd: number }, index: number)

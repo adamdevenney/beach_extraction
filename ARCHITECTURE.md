@@ -214,7 +214,7 @@ Studio playtests save to `Profiles_Studio`. To use a separate profile, set the s
 - Containers tagged `LootContainer`, with string attributes `ContainerId` (unique) and `Location` (a `LootTable` pool), a `ProximityPrompt` inside and an optional `Lid` part.
 - The starter suitcase is tagged `CoralSuitcase`, with string attribute `SuitcaseId` and a `ProximityPrompt` inside.
 - Optional sounds: `SoundService.RaidCues.ClaspClick`, `SoundService.RaidCues.PouchSnap`.
-- The blockout builder in `tools/blockout` (outside the Rojo runtime project) generates all of the above, plus the level geometry. To rebuild it, see `tools/README.md`.
+- The blockout builder in `tools/blockout` (outside the Rojo runtime project) generates all of the above, plus the island terrain and level geometry. To rebuild it, see `tools/README.md`.
 
 ## Not built yet
 

@@ -38,10 +38,10 @@ Metrics.Y = {
 
 -- Shared with src/client/Controllers/HudView.luau so the world and HUD read as one palette.
 Metrics.Color = {
-	Ivory = Color3.fromRGB(244, 239, 227),
-	IvoryShade = Color3.fromRGB(226, 218, 200),
-	Deck = Color3.fromRGB(226, 214, 190),
-	Promenade = Color3.fromRGB(204, 188, 160),
+	Ivory = Color3.fromRGB(230, 219, 197),
+	IvoryShade = Color3.fromRGB(209, 195, 169),
+	Deck = Color3.fromRGB(200, 182, 150),
+	Promenade = Color3.fromRGB(190, 170, 138),
 	Sand = Color3.fromRGB(230, 210, 166),
 	WetSand = Color3.fromRGB(198, 176, 134),
 	Timber = Color3.fromRGB(166, 126, 90),
@@ -52,15 +52,24 @@ Metrics.Color = {
 	Coral = Color3.fromRGB(214, 140, 120),
 	Petrol = Color3.fromRGB(31, 78, 90),
 	Rescue = Color3.fromRGB(255, 90, 31), -- exits only, always with the boat symbol
-	Glass = Color3.fromRGB(58, 80, 88),
-	Foliage = Color3.fromRGB(94, 130, 76),
-	FoliageDark = Color3.fromRGB(66, 102, 62),
+	Glass = Color3.fromRGB(62, 58, 52),
+	Foliage = Color3.fromRGB(86, 116, 54),
+	FoliageDark = Color3.fromRGB(58, 84, 42),
 	Trunk = Color3.fromRGB(132, 106, 78),
 	Rock = Color3.fromRGB(162, 150, 128),
 	Concrete = Color3.fromRGB(198, 192, 180),
 	Asphalt = Color3.fromRGB(98, 98, 100),
 	Steel = Color3.fromRGB(142, 148, 152),
 	White = Color3.fromRGB(250, 250, 247),
+	Limestone = Color3.fromRGB(198, 178, 144),
+	Terracotta = Color3.fromRGB(176, 106, 74),
+	Shutter = Color3.fromRGB(112, 78, 54),
+	Canvas = Color3.fromRGB(236, 226, 204),
+	Bark = Color3.fromRGB(110, 88, 66),
+	Leaf = Color3.fromRGB(86, 116, 54),
+	LeafDeep = Color3.fromRGB(58, 84, 42),
+	LeafPale = Color3.fromRGB(122, 146, 72),
+	Bougainvillea = Color3.fromRGB(168, 46, 98),
 }
 
 Metrics.BOAT = "⛴" -- same glyph as HudView.BOAT
@@ -91,7 +100,33 @@ Metrics.Routes = {
 		{ 101, -30 }, { 101, -12 }, { 101, 8 }, { 70, 50 },
 	},
 	PromenadeFlank = { -- terrace -> promenade -> Pier 1 root
-		{ -110, 105 }, { -92, 105 }, { 30, 108 }, { 136, 100 },
+		{ -110, 105 }, { -94, 103 }, { -90, 97 }, { -78, 97 }, { 30, 108 }, { 136, 100 },
+	},
+	-- Island districts.
+	Garden = { -- hotel lobby -> courtyard -> west curved stair -> upper terrace
+		{ -51, -62 }, { -51, -84 }, { -46, -112 }, { -58, -140 }, { -66, -170 }, { -62, -187 }, { -60.7, -193.5 }, { -57.7, -200.4 }, { -53.7, -206.7 },
+		{ -48.8, -212.5 }, { -43.2, -217.6 }, { -43, -228 }, { -48, -238 }, { -48, -250 },
+	},
+	HillClimb = { -- forecourt -> shopping street -> west climb -> villas -> ridge -> upper terrace
+		{ -166, -72 }, { -192, -71 }, { -205, -86 }, { -222, -86 }, { -238, -79 }, { -268, -80 }, { -279, -88 }, { -297, -104 }, { -307, -114 }, { -311, -126 }, { -323, -148 }, { -340, -186 }, { -334, -222 },
+		{ -302, -234 }, { -284, -250 }, { -280, -266 }, { -268, -292 }, { -210, -300 }, { -160, -320 }, { -128, -350 }, { -92, -360 }, { -48, -367 }, { 2, -354 },
+		{ 40, -322 }, { 52, -288 }, { 46, -262 },
+	},
+	Inland = { -- forecourt -> town road -> Arcade villa -> hill
+		{ -136.5, -100 }, { -136.5, -120 }, { -134, -160 }, { -130, -198 }, { -152, -222 }, { -196, -232 }, { -240, -238 }, { -282, -262 },
+	},
+	DockShortcut = { -- service dock -> staff stair -> staff quarters
+		{ 156, -70 }, { 156, -88 }, { 156, -92 }, { 122, -91 }, { 116, -100 },
+	},
+	SpaLoop = { -- yard gate -> staff quarters -> spa -> cove -> ridge
+		{ 116, -70 }, { 116, -100 }, { 116, -150 }, { 122, -206 }, { 150, -224 }, { 184, -238 }, { 190, -258 }, { 187.6, -269 }, { 181, -274.5 }, { 188, -290 }, { 204, -302 }, { 222, -324 },
+		{ 226, -352 }, { 208, -365 }, { 182, -351 }, { 160, -346 }, { 136, -346 }, { 116, -356 }, { 98, -350 }, { 78, -326 }, { 47, -306 },
+	},
+	Tunnel = { -- town road -> west tunnel -> hub -> east tunnel -> staff quarters
+		{ -130, -198 }, { -128, -226 }, { -118, -248 }, { -100, -257 }, { -24, -257 }, { -11, -248 }, { 2, -245 }, { 66, -245 }, { 75, -245 }, { 75, -206 },
+	},
+	Rooftop = { -- hotel service door -> three flights -> helipad
+		{ 15.5, -66 }, { 22, -80 }, { 31, -80 }, { 65.3, -80 }, { 65.3, -74 }, { 28.7, -74 }, { 28.7, -80 }, { 65.3, -80 }, { 65.3, -58 },
 	},
 }
 

@@ -2,6 +2,7 @@
 -- Hotel.luau: accessible ground floor of the resort hotel (reception, breakfast hall, kitchen, service corridor, arcade).
 -- The service corridor dog-legs through a hub so no single sightline covers the protected route end to end.
 
+local Build = require(script.Parent.Build)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Metrics = require(script.Parent.Metrics)
@@ -20,7 +21,8 @@ local function buildShell(model: Model)
 	Kit.box(model, "Floor", -90, Y.SeaFloor, -70, 70, Y.Plaza, -12, S.Deck)
 	Kit.box(model, "Level2Slab", -90, H, -70, 70, H + 1, 0, S.Wall)
 	Kit.wall(model, "WestWall", "z", -90, -88.5, -70, -12, 0, H, { { -38, -24, WIDE } }, S.Wall)
-	Kit.wall(model, "SouthWall", "x", -70, -68.5, -88.5, 68.5, 0, H, nil, S.Wall)
+	Kit.wall(model, "SouthWall", "x", -70, -68.5, -88.5, 68.5, 0, H, { { -57, -45, WIDE }, { 11, 20, DOOR } }, S.Wall)
+	Build.arch(model, "x", -70, -68.5, -57, -45, WIDE, 5, S.Wall)
 	Kit.wall(model, "EastWall", "z", 68.5, 70, -70, -12, 0, H, { { -52, -42, WIDE } }, S.Wall)
 	Kit.wall(model, "NorthWall", "x", -13.5, -12, -88.5, 68.5, 0, H, { { -76, -64, WIDE }, { -30, -20, WIDE }, { -8, 2, WIDE } }, S.Wall)
 	-- Dark glazing on the arcade frontage so the facade reads as a hotel, not a box.
@@ -76,8 +78,12 @@ local function buildService(model: Model)
 end
 
 local function buildArcade(model: Model)
-	for i, x in { -84, -71, -58, -45, -32, -19, -6, 7, 20, 33, 46, 59 } do
+	local columns = { -84, -71, -58, -45, -32, -19, -6, 7, 20, 33, 46, 59 }
+	for i, x in columns do
 		Kit.cyl(model, `Column{i}`, x, Y.Plaza, -1, 0.8, H, S.Wall)
+		if columns[i + 1] then
+			Build.arch(model, "x", -1.6, -0.4, x + 0.6, columns[i + 1] - 0.6, H, 6, S.Wall)
+		end
 	end
 end
 

@@ -1,5 +1,5 @@
 --!strict
--- Beach.luau: west beach spawn, headland, garden bank and the beach-club terrace with the coral suitcase.
+-- Beach.luau: west beach spawn and the beach-club terrace with the coral suitcase. The sand itself is terrain (Land.luau).
 -- Spawn faces the yacht across the pool deck; the terrace parasols sit just left of that view as the first goal.
 
 local CollectionService = game:GetService("CollectionService")
@@ -18,25 +18,7 @@ local SUITCASE_ID = "BeachTerrace"
 local SUITCASE_AT = Vector3.new(-125, Y.Terrace, 45) -- table base; players stand at x = -129
 
 local function buildSand(model: Model)
-	Kit.box(model, "Sand", -330, Y.SeaFloor, -12, -150, Y.Beach, 120, S.Sand)
-	-- Shelving shore into ankle-deep water, 1-stud risers so players can walk back up.
-	Kit.steps(model, "Shore", "z", 1, 120, -330, -150, { -7, -8, -9, -10 }, 8, Y.SeaFloor, S.WetSand)
-	Kit.box(model, "GardenBank", -330, Y.SeaFloor, -50, -170, Y.Plaza, -12, S.Hedge)
-	Kit.box(model, "GardenWall", -334, Y.SeaFloor, -52, -172, 9, -50, S.Wall) -- meets Forecourt.WestWall
 	Kit.steps(model, "ForecourtStair", "z", -1, -2, -168, -156, { -5, -4, -3, -2, -1 }, 2, Y.Beach, S.WallShade)
-end
-
-local function buildHeadland(model: Model)
-	local rocks = {
-		{ Vector3.new(30, 26, 40), Vector3.new(-344, -4, 10), 20 },
-		{ Vector3.new(26, 20, 34), Vector3.new(-340, -6, 62), -15 },
-		{ Vector3.new(34, 18, 30), Vector3.new(-346, -8, 112), 35 },
-		{ Vector3.new(22, 30, 24), Vector3.new(-342, 0, -28), 10 },
-		{ Vector3.new(40, 14, 26), Vector3.new(-330, -10, 150), -25 },
-	}
-	for i, r in rocks do
-		Kit.block(model, `Rock{i}`, r[1] :: Vector3, CFrame.new(r[2] :: Vector3) * CFrame.Angles(0, math.rad(r[3] :: number), 0), S.Rock)
-	end
 end
 
 local function buildBeachProps(model: Model)
@@ -52,6 +34,13 @@ local function buildBeachProps(model: Model)
 	Kit.box(cat, "HullE", -296, Y.Beach, 107.5, -268, -3.5, 111, S.White)
 	Kit.box(cat, "Trampoline", -292, -3.5, 100.5, -272, -3.1, 107.5, S.SteelDecor)
 	Kit.cyl(cat, "Mast", -282, -3.1, 104, 0.3, 22, S.SteelDecor)
+	-- Surf hut: separates the two beach arrival points.
+	local hut = Kit.model(model, "SurfHut")
+	Kit.box(hut, "Body", -262, Y.Beach - 1, 60, -240, 3, 67, S.Timber)
+	Kit.box(hut, "Roof", -264, 3, 58, -238, 3.8, 69, S.CoralDecor)
+	for i, x in { -258, -255.5, -253 } do
+		Kit.blob(hut, `Board{i}`, Vector3.new(1.9, 8, 0.4), CFrame.new(x, -2.2, 59.3) * CFrame.Angles(math.rad(12), 0, 0), if i == 2 then S.CoralDecor else S.Canvas)
+	end
 	-- Palms frame the spawn view on the right and soften the garden wall.
 	Props.palm(model, "PalmBank1", -318, Y.Plaza, -30, 20, 6, 80)
 	Props.palm(model, "PalmBank2", -288, Y.Plaza, -40, 24, 10, 60)
@@ -105,6 +94,9 @@ local function buildTerrace(model: Model)
 	Kit.box(pergola, "Canvas", -150, 8, 28, -140, 8.5, 62, S.CoralDecor)
 	Kit.sign(pergola, "Sign", -150.4, 5.5, 38, -150, 8, 52, Enum.NormalId.Left, "BEACH CLUB", C.Petrol, C.Ivory)
 
+	-- Trellis on the pool side hides the promenade from the sand.
+	Kit.box(model, "Trellis", -101.6, Y.Terrace, 57, -100.6, 5.5, 97, S.Timber)
+	Kit.box(model, "TrellisClimber", -102, 2, 58, -100.2, 6.2, 96, S.Foliage)
 	buildSuitcase(model)
 	Props.parasol(model, "SuitcaseParasol", -121, Y.Terrace, 48, 4.5)
 	Props.lounger(model, "SuitcaseLounger", -134, Y.Terrace, 53, 10)
@@ -120,11 +112,7 @@ end
 function Beach.build(ctx: Kit.Ctx)
 	local beach = Kit.model(ctx.root, "Beach")
 	buildSand(beach)
-	buildHeadland(beach)
 	buildBeachProps(beach)
-	Kit.guard(beach, "WestGuard", -334, Y.SeaFloor, -52, -330, 30, 152)
-	Kit.guard(beach, "SeaGuard", -334, Y.SeaFloor, 152, -150, 30, 154)
-	Kit.guard(beach, "ShoreEastGuard", -150, Y.SeaFloor, 120, -148, 30, 154) -- deep water beside the terrace
 
 	buildTerrace(Kit.model(ctx.root, "Terrace"))
 
