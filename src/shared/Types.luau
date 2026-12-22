@@ -29,8 +29,24 @@ export type RaidPhase = "Yacht" | "Deploying" | "Looting" | "Boarding" | "Settli
 -- Invalid: the saved data was refused, so retrying cannot help.
 export type ProfileStatus = "Loading" | "Waiting" | "Ready" | "Failed" | "Invalid"
 
+-- Closed: the raid is running but nobody else may deploy into it.
+export type CyclePhase = "Waiting" | "Open" | "Closed" | "Expired"
+
+-- The raid shared by the whole server. Times are workspace:GetServerTimeNow() on both sides.
+export type CycleSnapshot = {
+	id: string,
+	phase: CyclePhase,
+	startedAt: number?,
+	admissionClosesAt: number?,
+	endsAt: number?,
+	participants: number,
+}
+
 export type PlayerRaidState = {
-	raidId: string,
+	raidId: string, -- this player's own settlement identity
+	cycleId: string?, -- the shared raid they are in
+	cycle: CycleSnapshot?,
+	deployBlock: string?, -- why Deploy is unavailable, on the yacht only
 	raidNumber: number,
 	phase: RaidPhase,
 	profile: ProfileStatus,
@@ -42,7 +58,7 @@ export type PlayerRaidState = {
 	lastRaid: { saved: boolean }?, -- whether the last raid's result is confirmed
 }
 
-export type RaidOutcome = "Extracted" | "Died" | "DeployFailed" | "Shutdown"
+export type RaidOutcome = "Extracted" | "Died" | "MissedExtraction" | "DeployFailed" | "Shutdown"
 
 export type SettlementResult = {
 	kept: { ItemInstance },

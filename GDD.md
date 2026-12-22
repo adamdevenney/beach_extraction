@@ -22,9 +22,9 @@ Launch with one destination. Keep the existing hotel, beach, pool, service corri
 | Decision | Target |
 |---|---|
 | Population | 1–12 players, squads of 1–3. Prefer solo opponents for solos when population permits. |
-| Start | Fresh timed instance with a brief deployment window. Start with one player. No full-lobby requirement. |
+| Start | Fresh timed instance with a 90-second deployment window from the first arrival. Nobody re-enters a raid they have finished. Start with one player. No full-lobby requirement. |
 | Party | Choose a destination as a squad. Spawn together, away from hostile sightlines. Friendly fire off. Teammates can revive downed players before elimination. |
-| Duration | 6–8 minutes for a full raid. Allow an early first escape in 2–4 minutes. |
+| Duration | 8 minutes for a full raid, shared by everyone in it. Joining, leaving and dying never change the deadline. Anyone not aboard at zero misses the boat, with the same losses as death. Allow an early first escape in 2–4 minutes. |
 | Finish | Resolve each player independently. Show kept, lost and banked items immediately. Offer redeploy, yacht or optional squad spectating. |
 
 Keep the geography learnable. Vary loot, patrols, accessible rooms and exit availability. Scale resources and spawn spacing with population. Test these phases as pacing targets.

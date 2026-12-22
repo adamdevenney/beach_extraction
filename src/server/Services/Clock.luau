@@ -11,6 +11,11 @@ function Clock.utc(): number
 	return os.time()
 end
 
+-- The clock clients can read too, so deadlines mean the same on both sides.
+function Clock.synced(): number
+	return workspace:GetServerTimeNow()
+end
+
 function Clock.time(): number
 	return os.clock()
 end

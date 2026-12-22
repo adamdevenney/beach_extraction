@@ -34,19 +34,20 @@ function WorldQuery.humanoid(player: Player): Humanoid?
 	return if character then character:FindFirstChildOfClass("Humanoid") else nil
 end
 
-function WorldQuery.rootPosition(player: Player): Vector3?
+function WorldQuery.root(player: Player): BasePart?
 	local character = player.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	return if root and root:IsA("BasePart") then (root :: BasePart).Position else nil
+	return if root and root:IsA("BasePart") then root :: BasePart else nil
+end
+
+function WorldQuery.isNear(root: BasePart?, target: Vector3?, radius: number): boolean
+	return root ~= nil and target ~= nil and (root.Position - target).Magnitude <= radius
 end
 
 -- True when the player is alive and within `radius` studs of `target`.
 function WorldQuery.isAliveNear(player: Player, target: Vector3?, radius: number): boolean
-	local root, humanoid = WorldQuery.rootPosition(player), WorldQuery.humanoid(player)
-	if not (root and target and humanoid) or humanoid.Health <= 0 then
-		return false
-	end
-	return (root - target).Magnitude <= radius
+	local humanoid = WorldQuery.humanoid(player)
+	return humanoid ~= nil and humanoid.Health > 0 and WorldQuery.isNear(WorldQuery.root(player), target, radius)
 end
 
 return WorldQuery

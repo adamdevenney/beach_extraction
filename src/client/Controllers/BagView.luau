@@ -7,6 +7,10 @@ local Types = require(Shared:WaitForChild("Types"))
 local Items = require(Shared:WaitForChild("Configs"):WaitForChild("Items"))
 local HudView = require(script.Parent:WaitForChild("HudView"))
 
+local PANEL_TOP = 96 -- below the raid clock and notifications
+local GAP = 16
+local MAX_WIDTH = 420
+local MIN_WIDTH = 240
 local ROW_HEIGHT = 64
 local LOANED_ROW_HEIGHT = 32
 
@@ -27,12 +31,33 @@ function BagView.used(inventory: Types.RaidInventory): number
 	return used
 end
 
-function BagView.build(gui: ScreenGui, insure: (uid: string) -> ()): Bag
-	local panel = HudView.frame(gui, UDim2.new(1, -32, 0.72, 0), UDim2.fromScale(0.5, 0.44))
+function BagView.build(hud: HudView.Hud, insure: (uid: string) -> ()): Bag
+	local panel = HudView.frame(hud.gui, UDim2.new(), UDim2.new())
+	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Name = "Bag"
 	local width = Instance.new("UISizeConstraint")
-	width.MaxSize = Vector2.new(420, 560)
+	width.MaxSize = Vector2.new(MAX_WIDTH, 560)
 	width.Parent = panel
+	-- Centred when that clears the action buttons, otherwise beside them, or above them on narrow screens.
+	local function place()
+		local size = hud.gui.AbsoluteSize
+		local buttons, topButton = hud.bagButton.Position, hud.extractButton.Position
+		local buttonsLeft = size.X + buttons.X.Offset
+		local centredRight = (size.X + math.min(MAX_WIDTH, size.X - 2 * GAP)) / 2
+		local besideWidth = math.min(MAX_WIDTH, buttonsLeft - 2 * GAP)
+		if centredRight + GAP <= buttonsLeft then
+			panel.Position, panel.Size = UDim2.new(0.5, 0, 0, PANEL_TOP), UDim2.new(1, -2 * GAP, 0.8, -PANEL_TOP)
+		elseif besideWidth >= MIN_WIDTH then
+			panel.Position = UDim2.fromOffset(buttonsLeft - GAP - besideWidth / 2, PANEL_TOP)
+			panel.Size = UDim2.new(0, besideWidth, 0.8, -PANEL_TOP)
+		else
+			panel.Position = UDim2.new(0.5, 0, 0, PANEL_TOP)
+			panel.Size = UDim2.new(1, -2 * GAP, 1, topButton.Y.Offset - GAP - PANEL_TOP)
+		end
+	end
+	place()
+	hud.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	hud.bagButton:GetPropertyChangedSignal("Position"):Connect(place)
 
 	local title = HudView.text(panel, "", UDim2.new(1, -104, 0, 56), UDim2.fromOffset(16, 12))
 	title.TextXAlignment = Enum.TextXAlignment.Left

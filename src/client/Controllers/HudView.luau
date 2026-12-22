@@ -109,8 +109,10 @@ local function buildLobby(gui: ScreenGui): (Frame, TextButton, TextLabel)
 	local deployButton = HudView.button(card, "", UDim2.new(1, -32, 0, 80), UDim2.fromOffset(16, 120), PETROL)
 	deployButton.Name = "Deploy"
 	HudView.capText(deployButton, 36)
-	local saveStatus = HudView.text(lobby, "", UDim2.new(1, -32, 0, 28), UDim2.new(0, 16, 1, -268))
-	saveStatus.TextStrokeColor3, saveStatus.TextStrokeTransparency = IVORY, 0.2
+	local saveStatus = HudView.text(lobby, "", UDim2.new(1, -32, 0, 56), UDim2.new(0.5, 0, 1, -240))
+	saveStatus.AnchorPoint, saveStatus.BackgroundColor3 = Vector2.new(0.5, 1), IVORY
+	Instance.new("UICorner").Parent = saveStatus
+	width:Clone().Parent = saveStatus
 	HudView.capText(saveStatus, 20)
 	return lobby, deployButton, saveStatus
 end
@@ -122,7 +124,7 @@ function HudView.build(playerGui: Instance): Hud
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.Parent = playerGui
 
-	local toast = HudView.text(gui, "", UDim2.new(0.5, 0, 0, 36), UDim2.new(0.25, 0, 0, 12))
+	local toast = HudView.text(gui, "", UDim2.new(0.5, 0, 0, 36), UDim2.new(0.25, 0, 0, 56))
 	toast.TextStrokeColor3, toast.TextStrokeTransparency = IVORY, 0.2
 
 	local lobby, deployButton, saveStatus = buildLobby(gui)

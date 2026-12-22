@@ -32,6 +32,7 @@ local Remotes = {
 	RaidStateUpdated = resolve("RaidStateUpdated"), -- (PlayerRaidState, ActionResult?)
 	PierMarkerUpdated = resolve("PierMarkerUpdated"), -- (PierMarker)
 	RaidResults = resolve("RaidResults"), -- (RaidSummary)
+	RaidEvent = resolve("RaidEvent"), -- (eventId from RaidConfig.EVENTS)
 }
 
 return Remotes

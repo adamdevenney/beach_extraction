@@ -6,9 +6,9 @@ GDD.md governs design and CLAUDE.md governs working rules. This file describes w
 
 | Source | Studio location | Contents |
 |---|---|---|
-| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable` |
+| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig` |
 | `src/server` | `ServerScriptService.Server` (Script) | `init.server.luau`, `Services/*` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages` |
 | `tests` | `ServerStorage.Tests` | Test runner and `*.spec` modules. Never replicated to players |
 
 The client is nested under `Client`. A folder containing `init.client.luau` becomes a LocalScript, and `StarterPlayerScripts` itself can't be turned into one.
@@ -23,6 +23,7 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 ## Server services
 
 - **RaidService**: per-player state machine, deployment, boarding and requests.
+- **RaidCycle**: the raid shared by the server: clock, admission, capacity and timeline events.
 - **RaidExit**: every way a raid ends. Picks the outcome, never the item result, and waits for the save.
 - **Clock**: time, scheduling and random spread, so tests can replace them.
 - **CharacterService**: loads, places and removes raid characters. Players outside a raid have no character.
@@ -34,13 +35,13 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
-The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
+The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
 
 ## Raid flow (per player)
 
 ```
 Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──StartExtract @ Pier 3──▶ Boarding ──5s──▶ Settling ──saved──▶ Results
-  ▲                   │                     └──────── death / removed character ─────▶ Settling
+  ▲                   │                     └── death / removed character / deadline ──▶ Settling
   ├──── failed or 20s timeout ◀──┘
   └──────────────── ReturnToYacht ◀── Results
 ```
@@ -54,6 +55,28 @@ Joining enters `Yacht`; nothing deploys automatically. Deploy is available once 
 | ~45s | One tap insures it | insured by 45s (depends on level layout) |
 | 50s | Pier 3 marker revealed | by 60s |
 | 2–4 min | Extraction | 2–4 min |
+
+## Shared raid
+
+Each server runs one raid at a time. `RaidCycle` owns it and knows players only by `UserId`. Its id (`cycleId`) is separate from each player's `raidId`, which is what settles and is saved. Timings, capacity and events are in `Configs/RaidConfig`.
+
+| Time left | Event | Effect |
+|---|---|---|
+| 480s | `DeploymentOpen` | The first player to reach the beach starts the clock |
+| 390s | `DeploymentClosed` | No new deployments |
+| 240s | `WeatherDeteriorating` | Message only |
+| 120s | `EvacuationWarning` | Message, ivory clock |
+| 60s | `FinalEvacuation` | Message, amber clock |
+| 30s | `CriticalBoarding` | Message, red clock |
+| 0s | `RaidExpired` | Everyone still in play is settled |
+
+- **Clock.** Every check compares `workspace:GetServerTimeNow()` with a fixed deadline that never moves. A late check fires each missed event once, in order. Other systems subscribe with `RaidCycle.on(eventId, handler)`.
+- **Admission.** Deploy holds a place before it saves anything, so at most 12 players are deploying or in play. A failed deployment gives its place back. A player admitted in time may arrive after deployment closes. Anyone who was in play cannot enter the same raid again, even by rejoining the server.
+- **End.** The raid ends when nobody is deploying or in play, which may be early. Shared suitcases reset and a new raid with a new id waits for its first player. Anything still holding the old id is ignored. Saves that are still retrying belong to the player, so they do not hold up the next raid.
+- **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and last seen at the pier. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
+- **Clients.** The raid is part of `RaidStateUpdated`, so new arrivals get the current deadline. The countdown runs locally. `RaidEvent` is sent once per event to players in play. Yacht players are told only when admission changes.
+
+For reserved servers, matchmaking would replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
 
 ## Items and ownership
 
@@ -77,6 +100,7 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 |---|---|---|---|
 | `Extracted` | Kept | Banked | Kept or banked |
 | `Died` | Lost | Lost | Kept |
+| `MissedExtraction` | Lost | Lost | Kept |
 | `DeployFailed` | Restored | None | None |
 | `Shutdown` | Restored as committed at deployment | Discarded | Kept |
 
@@ -85,8 +109,8 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 ## Payout safety
 
 1. Transport: `RequestGuard` replays results for repeated `requestId`s.
-2. Items: each `uid` is created once on the server. Each suitcase claim key pays once (per raid if instanced, per world round if shared).
-3. Raids: `Inventory.settle` needs the active `raidId` and clears the raid. The first of death, extraction or shutdown wins; later calls do nothing.
+2. Items: each `uid` is created once on the server. Each suitcase claim key pays once (per raid if instanced, per shared raid if shared).
+3. Raids: `Inventory.settle` needs the active `raidId` and clears the raid. The first of extraction, death, the deadline or shutdown wins; later calls do nothing.
 4. Saves: the items, statistics and settled raid id change in one write. A raid id that has settled cannot start or settle again.
 
 Handlers that grant anything must not yield between check and write. Insurance yields, so it checks the raid again after its save.
@@ -156,9 +180,9 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle` and `Insurance` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry` and `Boarding` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
 
-Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
+Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
 ## Studio contract
 
@@ -171,6 +195,7 @@ Studio playtests save to `Profiles_Studio`. To use a separate profile, set the s
 
 - A production data store, and a stash screen. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
+- Weather, disaster effects, further exits, matchmaking and teleporting. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, stash and loadout screens, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.

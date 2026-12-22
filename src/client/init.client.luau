@@ -14,11 +14,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Items = require(Shared:WaitForChild("Configs"):WaitForChild("Items"))
+local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
 
 local Controllers = script:WaitForChild("Controllers")
 local HudView = require(Controllers:WaitForChild("HudView"))
 local CameraView = require(Controllers:WaitForChild("CameraView"))
 local BagView = require(Controllers:WaitForChild("BagView"))
+local Messages = require(Controllers:WaitForChild("Messages"))
+local RaidClock = require(Controllers:WaitForChild("RaidClock"))
 
 local player = Players.LocalPlayer
 local BOAT = HudView.BOAT
@@ -83,7 +86,8 @@ local function insure(uid: string?)
 	send(Remotes.InsureItem, "InsureItem", uid)
 end
 
-local bag = BagView.build(hud.gui, insure)
+local bag = BagView.build(hud, insure)
+local showClock = RaidClock.build(hud.gui)
 
 local PROFILE_LABELS: { [Types.ProfileStatus]: string } = {
 	Loading = "LOADING YOUR STASH…",
@@ -97,20 +101,27 @@ local function render()
 	local phase = if s then s.phase else nil
 	local inRaid = phase == "Looting" or phase == "Boarding"
 	lobby.Visible = phase == "Yacht" or phase == "Deploying"
+	toast.Position = if lobby.Visible then UDim2.new(0.25, 0, 0.14, 24) else UDim2.new(0.25, 0, 0, 56)
 	local profileLabel = if s then PROFILE_LABELS[s.profile] else PROFILE_LABELS.Loading
-	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else profileLabel or `{key("Enter")}DEPLOY`
+	local block = if s then s.deployBlock else nil
+	local idleLabel = if block then "RAID IN PROGRESS" else `{key("Enter")}DEPLOY`
+	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else profileLabel or idleLabel
 	local lastRaid = if s then s.lastRaid else nil
-	hud.saveStatus.Text = if s and s.profile == "Invalid"
+	local saveText = if s and s.profile == "Invalid"
 		then "Your saved items couldn't be read. Nothing was changed."
 		elseif not lastRaid then ""
 		elseif lastRaid.saved then "Last raid saved"
 		else "Last raid not saved yet. Still trying…"
+	local blockText = if block then Messages.DEPLOY_BLOCKS[block] or "" else ""
+	hud.saveStatus.Text = if saveText ~= "" and blockText ~= "" then `{saveText}\n{blockText}` else saveText .. blockText
+	hud.saveStatus.BackgroundTransparency = if hud.saveStatus.Text == "" then 1 else 0.1
 	resultPanel.Visible = phase == "Results" or phase == "Settling"
 	returnButton.Visible = phase == "Results"
 	if phase == "Settling" then
 		resultTitle.Text, resultBody.Text = "Raid over", "Saving your items…"
 	end
 	GuiService.TouchControlsEnabled = inRaid
+	showClock(if inRaid and s and s.cycle then s.cycle.endsAt else nil)
 	local inventory = if inRaid and s then s.inventory else nil
 	bagButton.Visible = inventory ~= nil
 	insureButton.Visible = false
@@ -174,22 +185,6 @@ local function itemNames(items: { Types.ItemInstance }): string
 	return if #names > 0 then table.concat(names, ", ") else "nothing"
 end
 
-local REASONS: { [string]: string } = {
-	BagFull = "Bag full",
-	LoanerItem = "Loaned gear can't be insured",
-	NothingToInsure = "Nothing to insure",
-	TooFar = "Get closer",
-	TakenByOther = "Someone got there first",
-	AlreadyLooted = "Already opened",
-	NotReady = "Exit not open yet",
-	RaidInProgress = "Raid in progress",
-	DeployFailed = "Couldn't deploy. Try again",
-	ProfileNotReady = "Loading your saved items",
-	NotSaved = "Couldn't insure. Try again",
-	InsurancePending = "Still insuring",
-	TooSoon = "Wait a moment",
-}
-
 Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRaidState, result: Types.ActionResult?)
 	state = newState
 	if result then
@@ -207,7 +202,7 @@ Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRa
 		elseif result.ok and result.action == "StartExtract" then
 			showToast(`{BOAT} Boarding… hold position`)
 		elseif not result.ok then
-			showToast(REASONS[result.reason or ""] or "Can't do that yet")
+			showToast(Messages.REASONS[result.reason or ""] or "Can't do that yet")
 		end
 	end
 	render()
@@ -228,6 +223,14 @@ Remotes.PierMarkerUpdated.OnClientEvent:Connect(function(data: Types.PierMarker)
 	showToast(`{BOAT} Pier 3 is open. Pool deck or service corridor?`)
 end)
 
+Remotes.RaidEvent.OnClientEvent:Connect(function(eventId: string)
+	for _, event in RaidConfig.EVENTS do
+		if event.id == eventId then
+			showToast(event.message)
+		end
+	end
+end)
+
 Remotes.RaidResults.OnClientEvent:Connect(function(summary: Types.RaidSummary)
 	local extracted = summary.outcome == "Extracted"
 	if not summary.saved then
@@ -235,7 +238,9 @@ Remotes.RaidResults.OnClientEvent:Connect(function(summary: Types.RaidSummary)
 		resultBody.Text = "Your raid is over, but its result isn't confirmed. Still trying to save it."
 		return
 	end
-	resultTitle.Text = if extracted then `{BOAT} Extracted` else "Lost at the resort"
+	resultTitle.Text = if extracted then `{BOAT} Extracted`
+		elseif summary.outcome == "MissedExtraction" then "Missed the last boat"
+		else "Lost at the resort"
 	resultBody.Text = table.concat({
 		`{summary.cause or "Boarded"} after {summary.survivedSeconds}s`,
 		`Banked: {itemNames(summary.items.banked)}`,

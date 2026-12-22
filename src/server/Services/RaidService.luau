@@ -1,6 +1,6 @@
 --!strict
 -- RaidService.luau: each player's lifecycle: Yacht, Deploying, Looting, Boarding, Results and back to Yacht.
--- Server-authoritative. RaidExit handles every way a raid ends.
+-- Server-authoritative. RaidCycle owns the shared raid clock, and RaidExit every way a raid ends.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,30 +8,57 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
 local CharacterService = require(script.Parent.CharacterService)
 local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
 local LootService = require(script.Parent.LootService)
 local Profile = require(script.Parent.Profile)
 local ProfileService = require(script.Parent.ProfileService)
+local RaidCycle = require(script.Parent.RaidCycle)
 local RaidExit = require(script.Parent.RaidExit)
 local RaidStates = require(script.Parent.RaidStates)
 local RequestGuard = require(script.Parent.RequestGuard)
 local WorldQuery = require(script.Parent.WorldQuery)
 
 local DEPLOY_TIMEOUT_SECONDS = 20 -- covers saving the reservation and loading the character
-local PIER_REVEAL_SECONDS = 50 -- GDD: a clear Pier 3 route by 60s
-local BOARDING_SECONDS = 5
-local EXTRACT_RADIUS = 14
 
 local RaidService = {}
 
 local states = RaidStates.byPlayer
 local push = RaidStates.push
 
-local function now(): number
-	return workspace:GetServerTimeNow()
+local broadcastQueued = false
+
+-- Tells everyone on the yacht whether they can deploy. Several changes in one step send one message.
+RaidCycle.on("AdmissionChanged", function()
+	if broadcastQueued then
+		return
+	end
+	broadcastQueued = true
+	Clock.defer(function()
+		broadcastQueued = false
+		for player, state in table.clone(states) do
+			if state.phase == "Yacht" then
+				push(player, nil)
+			end
+		end
+	end)
+end)
+
+for _, event in RaidConfig.EVENTS do
+	RaidCycle.on(event.id, function(cycleId: string)
+		for player, state in states do
+			if state.cycleId == cycleId and RaidStates.isInPlay(state) then
+				RaidStates.send(Remotes.RaidEvent, player, event.id)
+			end
+		end
+	end)
 end
+
+RaidCycle.on("RaidEnded", function()
+	LootService.resetWorld()
+end)
 
 local function pierPosition(): Vector3?
 	return WorldQuery.position("Extracts", "Pier3")
@@ -58,15 +85,19 @@ end
 
 local function completeExtract(player: Player, raidId: string)
 	local state = states[player]
-	if not state or state.raidId ~= raidId or state.phase ~= "Boarding" then
+	local completesAt = if state then state.boardingEndsAt else nil
+	if not state or state.raidId ~= raidId or state.phase ~= "Boarding" or not completesAt then
 		return -- died, left or already settled during boarding
 	end
-	if not WorldQuery.isAliveNear(player, pierPosition(), EXTRACT_RADIUS) then
+	local early = completesAt - Clock.synced() -- timers and server time are different clocks
+	if early > 0 then
+		Clock.delay(early, completeExtract, player, raidId)
+	elseif RaidExit.hasBoarded(player, state) then
+		RaidExit.finish(player, state, "Extracted", nil)
+	else
 		state.phase, state.boardingEndsAt = "Looting", nil
 		push(player, nil)
-		return
 	end
-	RaidExit.finish(player, state, "Extracted", nil)
 end
 
 local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason: string)
@@ -74,6 +105,7 @@ local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason:
 		return
 	end
 	warn(`[RaidService] deployment failed: {reason}`)
+	RaidCycle.leave(player.UserId, state.cycleId)
 	local profile = ProfileService.get(player)
 	if profile then
 		Profile.settle(profile, state.raidId, "DeployFailed")
@@ -87,13 +119,16 @@ local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid:
 	if not profile then
 		abortDeploy(player, state, "profile is no longer owned by this server")
 		return
+	elseif not state.cycleId or not RaidCycle.enter(player.UserId, state.cycleId) then
+		abortDeploy(player, state, "the raid ended before the player arrived")
+		return
 	end
-	RaidExit.watch(player, state.raidId, humanoid)
+	RaidExit.watch(player, state, humanoid)
 	profile.raidsStarted += 1
 	state.raidNumber = profile.raidsStarted
-	state.raidStartedAt = now()
+	state.raidStartedAt = Clock.synced()
 	state.phase = "Looting"
-	Clock.delay(PIER_REVEAL_SECONDS, revealPier, player, state.raidId)
+	Clock.delay(RaidConfig.PIER_REVEAL_SECONDS, revealPier, player, state.raidId)
 	push(player, nil)
 end
 
@@ -139,9 +174,15 @@ function RaidService.deploy(player: Player): (boolean, string?)
 		end
 		return false, "ProfileNotReady"
 	end
+	local cycleId, blocked = RaidCycle.admit(player.UserId)
+	if not cycleId then
+		return false, blocked
+	end
 	local state = RaidStates.new("Deploying")
+	state.cycleId = cycleId
 	local reserved, reason = Inventory.beginRaid(profile.holdings, state.raidId)
 	if not reserved then
+		RaidCycle.leave(player.UserId, cycleId)
 		return false, reason
 	end
 	state.occupation = profile.occupation
@@ -155,11 +196,15 @@ function RaidService.startExtract(player: Player): (boolean, string?)
 	local state = states[player]
 	if not state or state.phase ~= "Looting" or not state.pierRevealed then
 		return false, "NotReady"
-	elseif not WorldQuery.isAliveNear(player, pierPosition(), EXTRACT_RADIUS) then
+	elseif not WorldQuery.isAliveNear(player, pierPosition(), RaidConfig.EXTRACT_RADIUS) then
 		return false, "TooFar"
 	end
-	state.phase, state.boardingEndsAt = "Boarding", now() + BOARDING_SECONDS
-	Clock.delay(BOARDING_SECONDS, completeExtract, player, state.raidId)
+	local completesAt, deadline = Clock.synced() + RaidConfig.BOARDING_SECONDS, RaidCycle.endsAt(state.cycleId)
+	if not deadline or completesAt > deadline then
+		return false, "TooLate"
+	end
+	state.phase, state.boardingEndsAt = "Boarding", completesAt
+	Clock.delay(RaidConfig.BOARDING_SECONDS, completeExtract, player, state.raidId)
 	return true, nil
 end
 

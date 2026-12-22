@@ -25,8 +25,11 @@ local function signal()
 	}
 end
 
+local lastUserId = 0
+
 function FakeServer.player(key: string): any
-	local player: any = { key = key, UserId = 1, Parent = true, Died = signal(), CharacterRemoving = signal(), alive = true }
+	lastUserId += 1
+	local player: any = { key = key, UserId = lastUserId, Parent = true, Died = signal(), CharacterRemoving = signal(), alive = true, atPier = true }
 	player.Kick = function(_, message)
 		player.kicked = message
 	end
@@ -37,6 +40,7 @@ function FakeServer.new(store: any)
 	local modules: any = Services:Clone()
 	local Clock = require(modules.Clock) :: any
 	Clock.utc, Clock.time, Clock.wait, Clock.delay = store.now, store.now, store.wait, store.delay
+	Clock.synced = store.now
 	Clock.defer = function(action, ...)
 		store.delay(0, action, ...)
 	end
@@ -44,12 +48,21 @@ function FakeServer.new(store: any)
 		return (low + high) / 2
 	end
 
+	-- One object per player, so services that hold on to it still see later changes.
 	local function humanoid(player: any): any
-		return { Health = if player.alive then 100 else 0, Died = player.Died }
+		if player.characterGone then
+			return nil
+		end
+		player.humanoid = player.humanoid or setmetatable({ Died = player.Died }, {
+			__index = function(_, name)
+				return if name == "Health" then (if player.alive then 100 else 0) else nil
+			end,
+		})
+		return player.humanoid
 	end
 	local CharacterService = require(modules.CharacterService) :: any
 	CharacterService.load = function(player)
-		player.alive = true
+		player.alive, player.characterGone = true, false
 		return true, nil
 	end
 	CharacterService.prepare = humanoid
@@ -59,15 +72,26 @@ function FakeServer.new(store: any)
 		return Vector3.zero
 	end
 	WorldQuery.humanoid = humanoid
+	WorldQuery.root = function(player)
+		return if player.characterGone then nil else player
+	end
+	WorldQuery.isNear = function(root)
+		return root ~= nil and root.atPier
+	end
 	WorldQuery.isAliveNear = function(player)
-		return player.alive
+		return player.alive and player.atPier and not player.characterGone
 	end
 
 	local RaidStates = require(modules.RaidStates) :: any
 	local results: { any } = {}
-	RaidStates.send = function(remote, _, payload)
+	local events: { any } = {}
+	RaidStates.send = function(remote, player, payload)
 		if remote.Name == "RaidResults" then
-			table.insert(results, table.clone(payload))
+			local result = table.clone(payload)
+			player.result = result
+			table.insert(results, result)
+		elseif remote.Name == "RaidEvent" then
+			table.insert(events, { player = player, id = payload })
 		end
 	end
 	local ProfileService = require(modules.ProfileService) :: any
@@ -82,6 +106,9 @@ function FakeServer.new(store: any)
 		profiles = ProfileService,
 		raids = RaidService,
 		exit = RaidExit,
+		cycle = require(modules.RaidCycle) :: any,
+		characters = CharacterService,
+		events = events, -- every timeline event sent to a client
 		loot = require(modules.LootService) :: any,
 		guard = require(modules.RequestGuard) :: any,
 		results = results, -- every summary sent to a client, as it was when sent
@@ -95,6 +122,11 @@ function FakeServer.new(store: any)
 		local player = FakeServer.player(key)
 		task.spawn(RaidService.join, player)
 		return player
+	end
+
+	function server.removeCharacter(player: any)
+		player.characterGone = true
+		player.CharacterRemoving.fire()
 	end
 
 	function server.leave(player: any)

@@ -122,7 +122,7 @@ function LootService.forgetRaid(raidId: string)
 	end
 end
 
--- Respawns shared (non-instanced) suitcases for everyone. Not called anywhere in the slice yet.
+-- Respawns shared (non-instanced) suitcases for everyone, once the raid they belonged to has ended.
 function LootService.resetWorld()
 	worldRound += 1
 	for key in claims do

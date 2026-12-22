@@ -54,7 +54,7 @@ function ProfileStorage.forPlayer(player: Player): (ProfileSession.Storage, stri
 		-- Set this attribute to playtest with a separate profile instead of clearing data.
 		local testId = ServerStorage:GetAttribute("TestProfileId")
 		if type(testId) == "string" and testId ~= "" then
-			return ProfileStorage.dataStore(STUDIO_STORE, {}), `Test_{testId}`
+			return ProfileStorage.dataStore(STUDIO_STORE, {}), `Test_{testId}_{player.UserId}`
 		end
 		return ProfileStorage.dataStore(STUDIO_STORE, { player.UserId }), key
 	elseif game.GameId == 0 and RunService:IsStudio() then
