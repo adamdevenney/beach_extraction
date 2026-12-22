@@ -102,12 +102,7 @@ function Villas.build(ctx: Kit.Ctx)
 		Flora.urn(model, -site.hx + 2.5, 0, -site.hz + 3.5, rng)
 		Flora.urn(model, site.hx - 2.5, 0, -site.hz + 3.5, rng)
 		Build.place(model, site.x, site.y, site.z, site.deg)
-		local at = CFrame.new(site.x, site.y, site.z) * CFrame.Angles(0, math.rad(site.deg), 0)
-		local inside = at * Vector3.new(-4, 0.5, 8)
-		Build.site(ctx, "Loot", `Villa{name}`, inside.X, inside.Y, inside.Z)
 	end
-	Build.site(ctx, "Spawn", "VillaTowerDrive", -286, 24, -262)
-	Build.site(ctx, "Spawn", "VillaRoofDrive", -112, 22, -366)
 end
 
 return Villas

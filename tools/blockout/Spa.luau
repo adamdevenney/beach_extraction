@@ -65,7 +65,7 @@ local function buildCove(ctx: Kit.Ctx, m: Model)
 	local v = Land.VOIDS.Grotto
 	local x0, y0, z0, x1, y1, z1 = v[1], v[2], v[3], v[4], v[5], v[6]
 	Kit.box(m, "GrottoFloor", x0, y0 - 3, z0, x1, y0, z1, S.CaveRock)
-	Kit.box(m, "GrottoRoof", x0 - 4, y1, z0 - 1, x1 + 4, y1 + 3.5, z1 + 4, S.CaveRock)
+	Kit.box(m, "GrottoRoof", x0 - 4, y1, z0 - 1, x1 + 4, y1 + 4.5, z1 + 4, S.CaveRock)
 	Kit.box(m, "GrottoBack", x0 - 4, y0 - 3, z1, x1 + 4, y1, z1 + 4, S.CaveRock)
 	Kit.box(m, "GrottoWest", x0 - 4, y0 - 3, z0, x0, y1, z1, S.CaveRock)
 	Kit.box(m, "GrottoEast", x1, y0 - 3, z0, x1 + 4, y1, z1, S.CaveRock)
@@ -77,7 +77,6 @@ local function buildCove(ctx: Kit.Ctx, m: Model)
 	Kit.block(boat, "Thwart", Vector3.new(2, 0.4, 5), CFrame.new(168, -6.2, -360) * CFrame.Angles(0.12, 0.5, 0), S.TimberDecor)
 	Props.crate(m, "Stores", 142, -317, 148, -313, y0, LOW, C.Petrol)
 	Build.site(ctx, "Extraction", "CoveBoat", 152, -7, -355)
-	Build.site(ctx, "Loot", "Grotto", 156, y0 + 0.2, -318)
 end
 
 function Spa.build(ctx: Kit.Ctx)
@@ -85,8 +84,6 @@ function Spa.build(ctx: Kit.Ctx)
 	buildCrescent(Kit.model(model, "Crescent"))
 	buildTerrace(Kit.model(model, "Terrace"))
 	buildCove(ctx, Kit.model(ctx.root, "Cove"))
-	Build.site(ctx, "Loot", "SpaTreatment", X - 20, Y + 0.2, Z + 8)
-	Build.site(ctx, "Spawn", "SpaTerrace", X + 22, Y + 0.2, Z - 18)
 
 	local lookout = Kit.model(ctx.root, "CliffLookout")
 	Build.arcWall(lookout, "Parapet", 0, -432, 10, 1.2, 190, 350, 7, 16, 18 + LOW, S.Limestone)

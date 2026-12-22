@@ -2,12 +2,12 @@
 -- LootTable.luau: what each part of the resort can hold and how likely each rarity is. The same for every player.
 -- Rolls a rarity first, then an item of that rarity from the location's pool.
 
+local Destination = require(script.Parent.Destination)
 local Items = require(script.Parent.Items)
 
-export type Location = "Beach" | "BeachClub" | "Reception" | "Hotel" | "Maintenance" | "Marina"
 export type Weights = { [Items.Rarity]: number }
 
-type Pool = {
+export type Pool = {
 	items: { string },
 	weights: Weights?, -- replaces only the rarities it names
 }
@@ -21,29 +21,7 @@ LootTable.RARITIES = { "Common", "Uncommon", "Rare", "Epic", "Legendary" } :: { 
 
 LootTable.BASE_WEIGHTS = { Common = 55, Uncommon = 27, Rare = 12, Epic = 5, Legendary = 1 } :: Weights
 
-LootTable.POOLS = {
-	Beach = {
-		items = { "PaintedShells", "DesignerSunglasses", "BosunsWhistle", "VintageCamera", "DivingCompass", "GoldWatch" },
-		weights = { Common = 65 },
-	},
-	BeachClub = {
-		items = { "DesignerSunglasses", "DutyFreeCigars", "CrystalDecanter", "PerfumeCase", "SignetRing", "SapphireBrooch" },
-	},
-	Reception = {
-		items = { "BrassKeyFob", "SuiteKeycard", "PerfumeCase", "VintageCamera", "GoldWatch", "SapphireBrooch", "CoralTiara" },
-	},
-	Hotel = {
-		items = { "SilverTeaspoons", "SuiteKeycard", "PearlCufflinks", "CrystalDecanter", "SilverCandlestick", "SignetRing", "SapphireBrooch", "CoralTiara" },
-		weights = { Rare = 16, Epic = 7 },
-	},
-	Maintenance = {
-		items = { "BrassKeyFob", "DutyFreeCigars", "BosunsWhistle", "DivingCompass", "PearlCufflinks", "BrassSextant" },
-	},
-	Marina = {
-		items = { "BosunsWhistle", "DutyFreeCigars", "DivingCompass", "BrassSextant", "ShipsChronometer", "CoralTiara" },
-		weights = { Epic = 7, Legendary = 2 },
-	},
-} :: { [string]: Pool }
+LootTable.POOLS = Destination.lootPools :: { [string]: Pool }
 
 local function ofRarity(pool: Pool, rarity: Items.Rarity): { string }
 	local found = {}

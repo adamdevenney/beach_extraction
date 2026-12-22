@@ -13,17 +13,32 @@ local Y = Metrics.Y
 
 local Placement = {}
 
--- Studio contract (SpawnWorld.luau). workspace.Spawns.Beach is the ninth point and is built by Beach.luau.
--- { SpawnId, Area, x, ground, z, look towards x, z }
+-- Studio contract (SpawnWorld.luau). workspace.Spawns.Beach is one more point, built by Beach.luau.
+-- { SpawnId, Area, x, ground, z, look towards x, z }. Chosen by searching the map for cover without a view of each other,
+-- so run validate() after moving anything: it lists the pairs that can see each other. Ground is approximate.
 local SPAWNS: { { any } } = {
-	{ "BeachNorth", "Beach", -240, Y.Beach, 100, -150, 98 },
-	{ "Forecourt", "Reception", -164, Y.Plaza, -24, -120, -31 },
-	{ "TownRoad", "Reception", -136, Y.Plaza, -106, -136, -60 },
-	{ "ReceptionDesk", "Reception", -82, Y.Plaza, -62, -70, -40 },
-	{ "BreakfastHall", "Hotel", 2, Y.Plaza, -36, -24, -20 },
-	{ "PumpHouse", "Maintenance", 75, Y.Plaza, -71, 75, -40 },
-	{ "PromenadeWest", "BeachClub", -60, Y.Plaza, 105, 30, 108 },
-	{ "PromenadeEast", "Marina", 48, Y.Plaza, 104, 100, 80 },
+	{ "BeachNorth", "Beach", -271, Y.Beach, 87, -241, 87 },
+	{ "Forecourt", "Reception", -152, Y.Plaza, -36, -122, -36 },
+	{ "TownRoad", "Reception", -125, Y.Plaza, -95, -125, -65 },
+	{ "ReceptionDesk", "Reception", -75, Y.Plaza, -61, -45, -61 },
+	{ "BreakfastHall", "Hotel", 3, Y.Plaza, -38, -8, -10 },
+	{ "PumpHouse", "Maintenance", 75, Y.Plaza, -77, 75, -47 },
+	{ "PromenadeWest", "BeachClub", -80, Y.Plaza, 112, -50, 112 },
+	{ "PromenadeEast", "Marina", 50, Y.Plaza, 113, 50, 83 },
+	{ "StreetWest", "Shops", -308, 1.5, -154, -280, -143 },
+	{ "RearAlley", "Shops", -194, 0, -131, -164, -131 },
+	{ "VillaArcadeDrive", "Villas", -164, 9.4, -230, -136, -219 },
+	{ "VillaTowerDrive", "Villas", -289, 21.9, -232, -261, -221 },
+	{ "VillaCourtDrive", "Villas", -215, 28, -330, -204, -302 },
+	{ "VillaRoofDrive", "Villas", -128, 21.8, -382, -98, -382 },
+	{ "UpperTerraceWest", "Garden", -60, 13.8, -275, -30, -275 },
+	{ "CourtyardWest", "Garden", -65, -0.4, -184, -37, -173 },
+	{ "RidgeEast", "Garden", 68, 13.9, -319, 57, -291 },
+	{ "CliffLookout", "Garden", -34, 21, -403, -62, -414 },
+	{ "StaffDormitory", "Staff", 94, -0.4, -134, 66, -145 },
+	{ "StaffYardEast", "Staff", 190, 0.1, -209, 190, -179 },
+	{ "SpaTerrace", "Spa", 180, 20, -311, 152, -322 },
+	{ "CoveEast", "Spa", 230, 8.2, -346, 209, -367 },
 }
 
 -- Studio contract (LootWorld.luau). { ContainerId, Location, kind, x, ground, z, degrees }
@@ -56,6 +71,38 @@ local CONTAINERS: { { any } } = {
 	{ "Marina3", "Marina", "Trunk", 208, Y.Pier, 110, 0 },
 	{ "Marina4", "Marina", "Suitcase", 226, Y.Pier, 74, 15 },
 	{ "Marina5", "Marina", "Toolbox", 231, Y.Walkway, -55, 0 },
+	{ "HotelRoof1", "Hotel", "Trunk", 60, 40.5, -56, 0 },
+	{ "Jeweller1", "Shops", "Suitcase", -219, 0.2, -111, 171 },
+	{ "Tailor1", "Shops", "Trunk", -280, 0.2, -71, -24 },
+	{ "Bakery1", "Shops", "Cooler", -249, 0.2, -119, 167 },
+	{ "Perfumery1", "Shops", "Suitcase", -255, 0.2, -60, -9 },
+	{ "Cafe1", "Shops", "Cooler", -325, -0.4, -113, 30 },
+	{ "VillaArcade1", "Villas", "Suitcase", -190, 12.3, -202, 10 },
+	{ "VillaArcade2", "Villas", "Trunk", -218, 12.3, -202, 90 },
+	{ "VillaTower1", "Villas", "Suitcase", -308, 24.3, -258, 0 },
+	{ "VillaTower2", "Villas", "Trunk", -308, 36.5, -268, 90 },
+	{ "VillaCourt1", "Villas", "Suitcase", -192, 28.3, -326, 15 },
+	{ "VillaCourt2", "Villas", "Trunk", -232, 28.3, -319, 0 },
+	{ "VillaRoof1", "Villas", "Suitcase", -86, 22.3, -380, 0 },
+	{ "VillaRoof2", "Villas", "Cooler", -98, 34.5, -384, 0 },
+	{ "Garden1", "Gardens", "Suitcase", 28, 14.1, -261, 0 },
+	{ "Garden2", "Gardens", "Cooler", 26, Y.Plaza, -147, 45 },
+	{ "Garden3", "Gardens", "Cooler", -22, 0.1, -150, 20 },
+	{ "Garden4", "Gardens", "Suitcase", -70, 14, -256, 60 },
+	{ "Lookout1", "Gardens", "Suitcase", -1, 18.2, -427, 0 },
+	{ "Spa1", "Gardens", "Cooler", 146, 20, -282, 0 },
+	{ "Spa2", "Gardens", "Suitcase", 185, 20, -280, 45 },
+	{ "Grotto1", "Gardens", "Trunk", 156, -5, -318, 0 },
+	{ "Cove1", "Beach", "Cooler", 170, -6.9, -341, 25 },
+	{ "Laundry1", "Maintenance", "Toolbox", 98, Y.Plaza, -108, 0 },
+	{ "Dormitory1", "Maintenance", "Suitcase", 90, Y.Plaza, -188, 90 },
+	{ "Dormitory2", "Maintenance", "Trunk", 90, 11.7, -180, 0 },
+	{ "PrepKitchen1", "Maintenance", "Cooler", 155, Y.Plaza, -104, 0 },
+	{ "Deliveries1", "Maintenance", "Toolbox", 174, Metrics.LOW_COVER, -130, 0 },
+	{ "Shuttle1", "Maintenance", "Toolbox", 146, -0.4, -180, 90 },
+	{ "TunnelHub1", "Tunnels", "Toolbox", 0, Y.Plaza, -259, 0 },
+	{ "TunnelWest1", "Tunnels", "Toolbox", -46, Y.Plaza, -260, 0 },
+	{ "TunnelEast1", "Tunnels", "Trunk", 48, Y.Plaza, -248, 0 },
 }
 
 local KINDS: { [string]: { label: string, size: Vector3, color: Color3 } } = {
@@ -67,6 +114,15 @@ local KINDS: { [string]: { label: string, size: Vector3, color: Color3 } } = {
 
 local INTERIOR: Kit.Style = { color = Color3.fromRGB(38, 34, 32), collide = false, query = false }
 local LID_HEIGHT = 0.3
+local MIN_SEPARATION = 45 -- SpawnConfig.MIN_ENEMY_DISTANCE
+
+-- Terrain is only known to within a stud, so everything is set down on what is really there.
+local function grounded(x: number, y: number, z: number): number
+	local ray = RaycastParams.new()
+	ray.RespectCanCollide = true
+	local hit = workspace:Raycast(Vector3.new(x, y + 2, z), Vector3.new(0, -4, 0), ray)
+	return if hit then hit.Position.Y else y
+end
 
 local function buildContainer(parent: Instance, id: string, location: string, kindName: string, at: CFrame)
 	local kind = KINDS[kindName]
@@ -107,10 +163,10 @@ function Placement.build(spawns: Instance, root: Instance)
 	Placement.clear(spawns, root)
 	local loot = Kit.model(root, "Loot")
 	for _, c in CONTAINERS do
-		buildContainer(loot, c[1], c[2], c[3], CFrame.new(c[4], c[5], c[6]) * CFrame.Angles(0, math.rad(c[7]), 0))
+		buildContainer(loot, c[1], c[2], c[3], CFrame.new(c[4], grounded(c[4], c[5], c[6]), c[6]) * CFrame.Angles(0, math.rad(c[7]), 0))
 	end
 	for _, s in SPAWNS do
-		local at = Vector3.new(s[3], s[4] + 0.5, s[5])
+		local at = Vector3.new(s[3], grounded(s[3], s[4], s[5]) + 0.5, s[5])
 		local marker = Kit.block(spawns, s[1], Vector3.new(4, 1, 4), CFrame.lookAt(at, Vector3.new(s[6], at.Y, s[7])), Kit.S.Guard)
 		marker.CanCollide = false
 		marker:SetAttribute(Kit.ATTR, Kit.TAG)
@@ -118,6 +174,29 @@ function Placement.build(spawns: Instance, root: Instance)
 		marker:SetAttribute("Area", s[2])
 		CollectionService:AddTag(marker, "SpawnPoint")
 	end
+end
+
+-- Head to head or chest, as in SpawnWorld.canSee. Invisible guards hide nobody.
+local function canSee(from: Vector3, to: Vector3): boolean
+	local ray = RaycastParams.new()
+	ray.RespectCanCollide = true
+	local eye = from + Vector3.new(0, 2, 0)
+	for _, height in { 2, 0 } do
+		local ignored: { Instance } = {}
+		local target = to + Vector3.new(0, height, 0)
+		local hit: RaycastResult?
+		repeat
+			ray.FilterDescendantsInstances = ignored
+			hit = workspace:Raycast(eye, target - eye, ray)
+			if hit then
+				table.insert(ignored, hit.Instance)
+			end
+		until not hit or hit.Instance.Transparency < 1 or #ignored > 16
+		if not hit then
+			return true
+		end
+	end
+	return false
 end
 
 -- Whether a character can walk from `from` to within reach of `to`.
@@ -172,6 +251,24 @@ function Placement.validate(): ({ string }, { string })
 			table.insert(issues, `spawn {marker.Name} has no route to the extraction`)
 		end
 	end
+	local stands: { [string]: Vector3 } = { Beach = beach + Vector3.new(0, 1, 0) }
+	for _, marker in markers do
+		stands[marker.Name] = (marker :: BasePart).Position + Vector3.new(0, 3, 0)
+	end
+	local views, close = {}, 0
+	for a, from in stands do
+		for b, to in stands do
+			if a < b and (from - to).Magnitude < MIN_SEPARATION then
+				close += 1
+				table.insert(issues, `spawns {a} and {b} are too close to use together`)
+			end
+			if a < b and (canSee(from, to) or canSee(to, from)) then
+				table.insert(views, `{a}-{b} {math.floor((from - to).Magnitude)}`)
+			end
+		end
+	end
+	table.sort(views)
+	table.insert(passed, `spawns in view of each other: {if #views > 0 then table.concat(views, ", ") else "none"}`)
 	table.insert(passed, `placement: {#containers} containers and {#markers + 1} arrival points checked`)
 	return passed, issues
 end

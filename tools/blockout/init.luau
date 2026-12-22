@@ -8,6 +8,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Kit = require(script.Kit)
 local Beach = require(script.Beach)
+local Clearance = require(script.Clearance)
 local Arrival = require(script.Arrival)
 local Hotel = require(script.Hotel)
 local HotelUpper = require(script.HotelUpper)
@@ -163,9 +164,12 @@ function ResortBlockout.validate(): number
 	end
 	local parts, solid = count(roots)
 	local report = Validate.run(roots)
-	local passed, issues = Placement.validate()
-	table.move(passed, 1, #passed, #report.passed + 1, report.passed)
-	table.move(issues, 1, #issues, #report.issues + 1, report.issues)
+	local function add(passed: { string }, issues: { string })
+		table.move(passed, 1, #passed, #report.passed + 1, report.passed)
+		table.move(issues, 1, #issues, #report.issues + 1, report.issues)
+	end
+	add(Placement.validate())
+	add(Clearance.run(workspace:FindFirstChild("ResortBlockout") or workspace))
 	print(`[ResortBlockout] {parts} parts ({solid} collidable)`)
 	for _, line in report.passed do
 		print(`[ResortBlockout] ok  {line}`)

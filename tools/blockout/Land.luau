@@ -53,18 +53,23 @@ Land.PADS = {
 	{ x = -130, z = -51, hx = 40, hz = 40, y = -0.4, blend = 10, mat = "Path" }, -- forecourt
 	{ x = 0, z = 126, hx = 150, hz = 5, y = -5, blend = 4, mat = "Cliff" }, -- rocks below the sea wall
 	{ x = -10, z = 40, hx = 49, hz = 21, y = -8, blend = 5 }, -- under the swimming pools
-	{ x = -125, z = 54, hx = 23, hz = 63, y = -3.6, blend = 5 }, -- beach club terrace
+	{ x = -122, z = 50.5, hx = 26, hz = 66.5, y = -3.6, blend = 5 }, -- beach club terrace, reaching a cell under the hotel paving
 	{ x = -246, z = 62, hx = 95, hz = 70, y = -6, blend = 18, mat = "Sand" },
 	{ x = -252, z = -40, hx = 80, hz = 13, y = -0.4, blend = 12 }, -- garden above the beach
 	{ x = 164, z = -92, hx = 30, hz = 7.5, y = -0.4, blend = 3.5, mat = "Path" }, -- landing between the service dock and staff quarters
 	{ x = -240, z = -88, hx = 72, hz = 34, y = -0.4, blend = 14, mat = "Path" }, -- shopping street
+	{ x = -136, z = -108, hx = 17, hz = 20, y = -0.4, blend = 6, mat = "Path" }, -- head of the town road
+	{ x = -281, z = -129, hx = 14, hz = 11.5, deg = 146, y = -0.4, blend = 6 }, -- swimwear shop
+	{ x = -321, z = -113, hx = 13, hz = 12, y = -0.4, blend = 7, mat = "Path" }, -- café square
+	{ x = -202, z = -130, hx = 7, hz = 6, y = -0.4, blend = 4, mat = "Path" }, -- alley bins
 	{ x = -10, z = -84, hx = 78, hz = 12, y = -0.4, blend = 10, mat = "Path" }, -- hotel garden terrace
 	{ x = 129, z = -148, hx = 62, hz = 62, y = -0.4, blend = 12, mat = "Path" }, -- staff quarters
+	{ x = 152, z = -84, hx = 14, hz = 6, y = -3.6, blend = 1 }, -- under the staff stair and its landing
 	{ x = -6, z = -248, hx = 98, hz = 27, y = 13.6, blend = 12 }, -- upper garden terrace
 	{ x = -10, z = -175, hx = 62, hz = 62, round = true, y = -0.4, blend = 5 },
 	{ x = -10, z = -175, hx = 50, hz = 50, round = true, y = -0.4, blend = 1, mat = "Path" },
 	{ x = 166, z = -290, hx = 37, hz = 37, round = true, y = 19.6, blend = 12 },
-	{ x = 0, z = -432, hx = 10, hz = 10, round = true, y = 18, blend = 8, mat = "Path" }, -- cliff lookout
+	{ x = 0, z = -432, hx = 10, hz = 10, round = true, y = 17.4, blend = 8, mat = "Path" }, -- cliff lookout
 } :: { Pad }
 
 for _, v in Land.VILLAS do
@@ -74,7 +79,7 @@ for _, v in Land.VILLAS do
 	local lx, lz = (p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2
 	table.insert(Land.PADS, {
 		x = v.x + lx * math.cos(a) + lz * math.sin(a), z = v.z - lx * math.sin(a) + lz * math.cos(a),
-		hx = (p.x1 - p.x0) / 2, hz = (p.z1 - p.z0) / 2, deg = v.deg, y = v.y - 6, blend = 3,
+		hx = (p.x1 - p.x0) / 2 + 1, hz = (p.z1 - p.z0) / 2 + 1, deg = v.deg, y = v.y - 6, blend = 3,
 	})
 end
 
@@ -94,7 +99,7 @@ Land.PATHS = {
 	{ name = "TunnelWest", width = 11, mat = "Path", points = { { -103, -257, -0.6 }, { -118, -248, -0.4 }, { -128, -226, 0 }, { -130, -198, 2 } } },
 	{ name = "CoveEast", width = 8, mat = "Path", points = { { 200, -300, 19.6 }, { 222, -324, 14 }, { 226, -352, 6 }, { 208, -366, 0 }, { 182, -350, -5 } } },
 	{ name = "CoveWest", width = 8, mat = "Path", points = { { 46, -306, 16.5 }, { 78, -326, 12 }, { 96, -349, 1 }, { 110, -354, -3.5 }, { 118, -355, -5 }, { 136, -346, -5 } } },
-	{ name = "Lookout", width = 8, mat = "Path", points = { { -60, -368, 22 }, { -48, -404, 21 }, { 0, -430, 18 }, { 24, -396, 18.5 }, { 14, -350, 19.5 } } },
+	{ name = "Lookout", width = 8, mat = "Path", points = { { -60, -368, 22 }, { -48, -404, 21 }, { 0, -430, 17.4 }, { 24, -396, 18.5 }, { 14, -350, 19.5 } } },
 	{ name = "BeachEast", width = 10, mat = "Path", points = { { -226, -76, -0.4 }, { -226, -34, -0.4 }, { -230, -6, -6 } } },
 	{ name = "BeachWest", width = 10, mat = "Path", points = { { -306, -112, -0.4 }, { -322, -62, -0.4 }, { -316, -12, -6 } } },
 } :: { Path }

@@ -99,10 +99,6 @@ function Promenade.build(ctx: Kit.Ctx)
 		buildShop(model, shop, rng)
 	end
 	buildStreet(Kit.model(model, "Street"), rng)
-	Build.site(ctx, "Loot", "Jeweller", -219, 0.4, -108)
-	Build.site(ctx, "Loot", "Tailor", -282, 0.4, -72)
-	Build.site(ctx, "Loot", "CafeSquare", -325, -0.2, -113)
-	Build.site(ctx, "Spawn", "StreetWest", -324, 1, -152)
 end
 
 return Promenade

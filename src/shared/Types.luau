@@ -4,7 +4,7 @@
 
 export type OccupationId = "Lifeguard" | "Bellhop" | "Groundskeeper"
 
-export type ItemCategory = "Souvenir" | "Valuable" | "Contraband" | "Equipment"
+export type ItemCategory = "Souvenir" | "Valuable" | "Contraband" | "Supply" | "Equipment"
 
 -- Personal items belong to the player for good. Loaner items vanish at raid end. Scavenged items become Personal when kept.
 export type ItemOwnership = "Personal" | "Loaner" | "Scavenged"

@@ -52,6 +52,23 @@ return {
 		local visible, hidden = { Vector3.new(300, 0, 300) }, { Vector3.new(600, 0, 300) }
 		assert(score(server.spots[1], visible, loot) < score(server.spots[2], hidden, loot))
 	end,
+	["cover is preferred, but never over safety"] = function()
+		local _, server = start({ 400, -400 })
+		server.spots[2].cover = 1
+		local loot = {}
+		assert(server.spawns.score(server.spots[2], {}, loot) > server.spawns.score(server.spots[1], {}, loot))
+		assert(reserve(server, 1, { Vector3.new(-380, 0, 0) }) == "Spot1", "cover outweighed a nearby opponent")
+	end,
+	["the nearest of several extractions keeps arrivals away"] = function()
+		local _, server = start({ 300 })
+		local extracts = { Vector3.zero, Vector3.new(350, 0, 0) }
+		server.query.extracts = function()
+			return extracts
+		end
+		assert(reserve(server, 1) == nil, "arrived beside the second extraction")
+		table.remove(extracts)
+		assert(reserve(server, 1) == "Spot1")
+	end,
 	["simultaneous reservations never share a place"] = function()
 		local _, server = start({ 300, 400, 500 })
 		local taken = {}

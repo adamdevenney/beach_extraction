@@ -65,8 +65,6 @@ function Tunnels.build(ctx: Kit.Ctx)
 		light.Range, light.Brightness, light.Color, light.Shadows = 24, 1.1, Color3.fromRGB(255, 226, 180), false
 		light.Parent = lamp
 	end
-	Build.site(ctx, "Loot", "TunnelHub", 0, 0.2, -259)
-	Build.site(ctx, "Loot", "TunnelLockers", -45, 0.2, -258)
 end
 
 return Tunnels

@@ -44,7 +44,7 @@ return {
 		for _ in valuables do
 			count += 1
 		end
-		assert(count == 19, `{count} valuables can be found`)
+		assert(count == 26, `{count} valuables can be found`)
 		assert(valuables[LootTable.STARTER_ITEM])
 	end,
 	["rarity ranges start and end where the weights say"] = function()
@@ -67,6 +67,26 @@ return {
 				assert(table.find(pool.items, LootTable.roll(location, rng)), location)
 			end
 		end
+	end,
+	["no location is a guaranteed high-value farm"] = function()
+		local best, worst = 0, math.huge
+		for location, pool in LootTable.POOLS do
+			local weights, total, expected = LootTable.weightsFor(location), 0, 0
+			for rarity, weight in weights do
+				local sum, count = 0, 0
+				for _, itemId in pool.items do
+					if Items.get(itemId).rarity == rarity then
+						sum, count = sum + Items.get(itemId).value, count + 1
+					end
+				end
+				total += weight
+				expected += if count > 0 then weight * sum / count else 0
+			end
+			assert(weights.Legendary / total <= 0.025 and (weights.Epic + weights.Legendary) / total <= 0.1, location)
+			assert(weights.Common / total >= 0.4, `{location} rarely disappoints`)
+			best, worst = math.max(best, expected / total), math.min(worst, expected / total)
+		end
+		assert(best < worst * 2.5, `an average find is worth {worst} in one place and {best} in another`)
 	end,
 	["the same seed fills containers the same way"] = function()
 		local _, server = start()

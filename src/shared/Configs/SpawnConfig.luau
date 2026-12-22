@@ -12,6 +12,7 @@ return {
 	-- Preferences among safe positions. Each is worth up to its weight.
 	ENEMY_DISTANCE = { weight = 3, best = 250 },
 	EXTRACT_DISTANCE = { weight = 1, best = 300 },
+	COVER_WEIGHT = 1.5, -- for a place with something solid close by on every side
 	LOOT_DISTANCE = { weight = 1, worst = 80 },
 	SEEN_PENALTY = 1, -- for each opponent with a clear view, however far
 	RECENT_PENALTY = { weight = 1.5, seconds = 90 },

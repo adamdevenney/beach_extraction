@@ -61,6 +61,10 @@ function FakeServer.new(store: any)
 		return player.humanoid
 	end
 	local CharacterService = require(modules.CharacterService) :: any
+	local realStream = CharacterService.stream
+	CharacterService.stream = function()
+		return true
+	end
 	CharacterService.load = function(player)
 		player.alive, player.characterGone = true, false
 		return true, nil
@@ -92,7 +96,7 @@ function FakeServer.new(store: any)
 		table.insert(spots, { id = `Spot{i}`, area = "Test", cframe = CFrame.new(200 + i * 100, 0, 0), clear = true })
 	end
 	local containers: { any } = {}
-	for i, location in { "Beach", "BeachClub", "Reception", "Hotel", "Maintenance", "Marina" } do
+	for i, location in { "Beach", "BeachClub", "Reception", "Hotel", "Maintenance", "Marina", "Shops", "Villas", "Gardens", "Tunnels" } do
 		table.insert(containers, { id = location, location = location, position = Vector3.new(0, 0, i * 100), opened = false })
 	end
 	local SpawnWorld = require(modules.SpawnWorld) :: any
@@ -101,6 +105,9 @@ function FakeServer.new(store: any)
 	end
 	SpawnWorld.isClear = function(spot)
 		return spot.clear
+	end
+	SpawnWorld.cover = function(spot)
+		return spot.cover or 0
 	end
 	SpawnWorld.canSee = function()
 		return false
@@ -142,8 +149,10 @@ function FakeServer.new(store: any)
 		exit = RaidExit,
 		cycle = require(modules.RaidCycle) :: any,
 		characters = CharacterService,
+		stream = realStream,
 		spawns = require(modules.SpawnService) :: any,
 		spawnWorld = SpawnWorld,
+		query = WorldQuery,
 		spots = spots,
 		containers = containers,
 		events = events, -- every timeline event sent to a client

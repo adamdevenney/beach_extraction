@@ -2,6 +2,7 @@
 -- HotelUpper.luau: the hotel's upper storeys: stacked curved balconies, planting, and a reachable east roof.
 -- Only the roof of the east wing is traversal space. RooftopStair on the garden side is its one way up.
 
+local Arrival = require(script.Parent.Arrival)
 local Kit = require(script.Parent.Kit)
 local Build = require(script.Parent.Build)
 local Flora = require(script.Parent.Flora)
@@ -118,6 +119,13 @@ function HotelUpper.build(ctx: Kit.Ctx)
 	Kit.box(roof, "ChimneyC", 14, central, -30, 18, central + 8, -26, S.Wall)
 	buildEastRoof(ctx, Kit.model(upper, "EastRoof"), tops.EastWing)
 	buildRoofStair(hotel, tops.EastWing)
+	Flora.restOn(upper, Arrival.CANOPY_TOP, Arrival.lowestOverCanopy)
+	local level2 = hotel:FindFirstChild("Level2Slab", true) -- the arcade roof and the ground floor's ceiling
+	if level2 and level2:IsA("BasePart") then
+		Flora.restOn(upper, level2.Position.Y + level2.Size.Y / 2, function(part)
+			return Flora.lowestOver(part, level2)
+		end)
+	end
 end
 
 return HotelUpper

@@ -85,7 +85,7 @@ function RaidExit.hasBoarded(player: Player, state: Types.PlayerRaidState): bool
 		return false
 	end
 	local survived = if body.endedAt then body.endedAt >= completesAt else body.humanoid.Health > 0
-	return survived and WorldQuery.isNear(body.root, WorldQuery.position("Extracts", "Pier3"), RaidConfig.EXTRACT_RADIUS)
+	return survived and WorldQuery.isNear(body.root, WorldQuery.extracts()[1], RaidConfig.EXTRACT_RADIUS)
 end
 
 local function die(player: Player, raidId: string)

@@ -101,10 +101,6 @@ function Staff.build(ctx: Kit.Ctx)
 	local rng = Random.new(64)
 	Flora.vines(Kit.model(model, "LaundryVines"), 77, 105, -100, 1, 12.5, 6, rng)
 	Flora.vines(Kit.model(model, "KitchenVines"), 129, 159, -94, 1, 12, 6, rng)
-	Build.site(ctx, "Loot", "Laundry", 98, 0.2, -108)
-	Build.site(ctx, "Loot", "DormitoryUpper", 90, 12, -180)
-	Build.site(ctx, "Loot", "LoadingPlatform", 174, LOW + 0.2, -130)
-	Build.site(ctx, "Spawn", "StaffYardEast", 182, 0.2, -178)
 end
 
 return Staff

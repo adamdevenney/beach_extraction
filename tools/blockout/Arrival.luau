@@ -3,6 +3,7 @@
 -- Entry to the protected service route: beach stair or terrace stair -> forecourt -> reception.
 
 local Build = require(script.Parent.Build)
+local Flora = require(script.Parent.Flora)
 local Kit = require(script.Parent.Kit)
 local Props = require(script.Parent.Props)
 local Metrics = require(script.Parent.Metrics)
@@ -12,6 +13,23 @@ local C = Metrics.Color
 local Y = Metrics.Y
 
 local Arrival = {}
+
+Arrival.CANOPY_UNDERSIDE, Arrival.CANOPY_TOP = 12, 13
+local SLAB = { x0 = -118, x1 = -90, z0 = -44, z1 = -18 }
+local FRONT = { x = -118, z = -31, radius = 13 }
+local FACE_GAP = 0.05 -- the slab sits inside the rounded front's faces, so the two never flicker where they overlap
+
+-- The lowest point of a part that hangs over the canopy, or nil when it is clear of the footprint.
+function Arrival.lowestOverCanopy(part: BasePart): number?
+	local half = Flora.extents(part)
+	local x, z = part.Position.X, part.Position.Z
+	local onSlab = x + half.X > SLAB.x0 and x - half.X < SLAB.x1 and z + half.Z > SLAB.z0 and z - half.Z < SLAB.z1
+	local dx, dz = math.max(math.abs(x - FRONT.x) - half.X, 0), math.max(math.abs(z - FRONT.z) - half.Z, 0)
+	if onSlab or dx * dx + dz * dz < FRONT.radius * FRONT.radius then
+		return part.Position.Y - half.Y
+	end
+	return nil
+end
 
 local function buildBounds(model: Model)
 	-- Walls sit just outside the paving, so they run down to the base instead of floating.
@@ -29,8 +47,9 @@ local function buildBounds(model: Model)
 end
 
 local function buildCanopy(model: Model)
-	Kit.box(model, "Slab", -118, 12, -44, -90, 13, -18, S.Wall)
-	Kit.cyl(model, "RoundFront", -118, 12, -31, 13, 13, { color = C.Ivory, overlap = true })
+	local under, top = Arrival.CANOPY_UNDERSIDE, Arrival.CANOPY_TOP
+	Kit.box(model, "Slab", SLAB.x0, under + FACE_GAP, SLAB.z0, SLAB.x1, top - FACE_GAP, SLAB.z1, S.Wall)
+	Kit.cyl(model, "RoundFront", FRONT.x, under, FRONT.z, FRONT.radius, top, { color = C.Ivory, overlap = true })
 	Kit.cyl(model, "ColumnS", -124, Y.Plaza, -38, 0.8, 12, S.Wall)
 	Kit.cyl(model, "ColumnN", -124, Y.Plaza, -24, 0.8, 12, S.Wall)
 	-- Raised on a plinth: below Y 16 the disc edge hides it from the forecourt at eye height.

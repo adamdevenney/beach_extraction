@@ -2,6 +2,9 @@
 -- WorldQuery.luau: read-only lookups for player characters and named workspace landmarks.
 -- Shared by the server services. Landmarks may be Parts or Models (anything with a pivot).
 
+local Configs = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Configs")
+local Destination = require(Configs:WaitForChild("Destination"))
+
 local WorldQuery = {}
 
 local function find(names: { string }): PVInstance?
@@ -27,6 +30,18 @@ function WorldQuery.part(...: string): BasePart?
 		return found.PrimaryPart
 	end
 	return if found and found:IsA("BasePart") then found else nil
+end
+
+-- Every extraction this destination offers.
+function WorldQuery.extracts(): { Vector3 }
+	local found: { Vector3 } = {}
+	for _, name in Destination.extracts do
+		local at = WorldQuery.position("Extracts", name)
+		if at then
+			table.insert(found, at)
+		end
+	end
+	return found
 end
 
 function WorldQuery.humanoid(player: Player): Humanoid?

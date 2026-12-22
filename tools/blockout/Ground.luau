@@ -67,14 +67,22 @@ local function fillOcean()
 	end
 end
 
--- The tunnel floor and roof heights when this column passes through a void.
-local function voidAt(x: number, z: number): (number?, number?)
-	for _, v in Land.VOIDS do
-		if x > v[1] - 2.5 and x < v[4] + 2.5 and z > v[3] - 2.5 and z < v[6] + 2.5 then
-			return v[2], v[5]
+local CORE = 2.5
+-- The surface bulges SURFACE_OFFSET past the last solid cell sideways too, so cells this far out would show through a wall.
+local BESIDE = CELL / 2 + SURFACE_OFFSET + 0.5
+
+-- The ground level under the floor and the roof height when this column passes through a void, and whether it is only
+-- beside one. Rock is uneven by up to a stud, so it is kept deeper under the slab than at the mouths.
+local function voidAt(x: number, z: number): (number?, number?, boolean)
+	for _, margin in { CORE, BESIDE } do
+		for _, v in Land.VOIDS do
+			if x > v[1] - margin and x < v[4] + margin and z > v[3] - margin and z < v[6] + margin then
+				local inside = x > v[1] and x < v[4] and z > v[3] and z < v[6]
+				return v[2] - (if inside then 2 else 1), v[5], margin == BESIDE
+			end
 		end
 	end
-	return nil, nil
+	return nil, nil, false
 end
 
 local function writeStrip(x0: number, x1: number, slots: { [string]: number })
@@ -94,14 +102,18 @@ local function writeStrip(x0: number, x1: number, slots: { [string]: number })
 				mat = "Cliff"
 			end
 			local slot, under = slots[mat], if h > SEA and mat ~= "Sand" then slots.Cliff else slots.Sand
-			local floorY, roofY = voidAt(x, z)
+			local floorY, roofY, beside = voidAt(x, z)
+			if floorY and beside and h <= floorY + 2 then
+				floorY, roofY = nil, nil -- open ground at a mouth
+			end
 			for j = 1, ny do
 				local base = REGION.y0 + (j - 1) * CELL
 				local top = h
-				if floorY and roofY and base + CELL / 2 > floorY - 1 and base + CELL / 2 < roofY + 2.5 then
-					top = floorY - 1
-				elseif floorY and base + CELL / 2 <= floorY - 1 then
-					top = math.min(h, floorY - 1)
+				local ceiling = if beside then base + CELL / 2 else base
+				if floorY and roofY and base + CELL / 2 > floorY and ceiling < roofY + 2.5 then
+					top = floorY
+				elseif floorY and base + CELL / 2 <= floorY then
+					top = math.min(h, floorY)
 				end
 				local full = math.clamp((top - SURFACE_OFFSET - base) / CELL, 0, 1)
 				si[j][k] = full

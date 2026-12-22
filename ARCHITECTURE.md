@@ -22,7 +22,8 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 
 ## Server services
 
-- **RaidService**: per-player state machine, deployment, boarding and requests.
+- **RaidService**: per-player state machine, boarding and requests.
+- **RaidDeploy**: one deployment, from saving the reservation to standing in the raid, and how it fails.
 - **RaidCycle**: the raid shared by the server: clock, admission, capacity and timeline events.
 - **RaidExit**: every way a raid ends. Picks the outcome, never the item result, and waits for the save.
 - **Clock**: time, scheduling and random spread, so tests can replace them.
@@ -48,7 +49,7 @@ Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──Start
   └──────────────── ReturnToYacht ◀── Results
 ```
 
-Joining enters `Yacht`; nothing deploys automatically. Deploy is available once the profile has loaded. It saves the equipment reservation first, then loads the character. It uses the saved occupation and the free recovery loadout. A failed deployment returns to `Yacht` and does not count as a raid. Times below start when the character reaches the beach.
+Joining enters `Yacht`; nothing deploys automatically. Deploy is available once the profile has loaded. It saves the equipment reservation, holds an arrival point, asks for that area to be streamed, then loads the character. It uses the saved occupation and the free recovery loadout. A failed deployment returns to `Yacht` and does not count as a raid. Times below start when the character reaches the beach.
 
 | Time | Event | GDD target |
 |---|---|---|
@@ -57,6 +58,19 @@ Joining enters `Yacht`; nothing deploys automatically. Deploy is available once 
 | ~45s | One tap insures it | insured by 45s (depends on level layout) |
 | 50s | Pier 3 marker revealed | by 60s |
 | 2–4 min | Extraction | 2–4 min |
+
+### Streaming before arrival
+
+`CharacterService.stream` calls `RequestStreamAroundAsync` and waits at most 5s, always leaving 5s of the 20s timeout for the character.
+
+- A slow or failed request only logs a warning and deployment continues. Finishing does not prove that everything arrived, so `PauseOutsideLoadedArea` still protects a client standing on missing ground.
+- After every wait the deployment stops if its state is no longer the player's current one. A timeout restores the reservation, and a character that turns up later is removed.
+- The arrival point is checked again after loading. If it changed, the new area is requested without waiting.
+- The player has no character while waiting, so a cinematic can later play there. It must not extend the timeout.
+
+## Destinations
+
+`Configs/Destination` returns the destination this place runs, currently `Destinations/Resort`: extraction names, curated first-raid spawn, arrival landmark and loot pools. Services take map names only from there. Every extraction affects spawning, but boarding and the marker still use the first one. Some player messages in `RaidConfig` and the client still say "Pier 3".
 
 ## Shared raid
 
@@ -82,10 +96,10 @@ For reserved servers, matchmaking would replace the choice of raid in `RaidServi
 
 ## Arrival points
 
-`SpawnConfig` holds every distance and weight. The map has 9 points: `Spawns.Beach` and 8 parts tagged `SpawnPoint`.
+`SpawnConfig` holds every distance and weight. The map has 23 points: `Spawns.Beach` and 22 parts tagged `SpawnPoint`.
 
-- **Never used:** within 45 studs of an opponent or of another held point, within 70 studs of an opponent who has a clear view, within 120 studs of the extraction, blocked or without ground, or used in the last 10s.
-- **Preferred:** far from opponents and the extraction, unseen, near loot and not used recently, plus a small random share.
+- **Never used:** within 45 studs of an opponent or of another held point, within 70 studs of an opponent who has a clear view of the head or chest, within 120 studs of any extraction, blocked or without ground, or used in the last 10s.
+- **Preferred:** far from opponents and extractions, unseen, with solid cover close by, near loot and not used recently, plus a small random share.
 - **Reservations.** `SpawnService.reserve` never yields, so simultaneous deployments get different points. The point is held until the player arrives, leaves or fails to deploy, and is checked again once the character has loaded.
 - **Nowhere safe.** Deployment retries every second for 12s, then returns the player to the yacht with everything restored (`NoSafeSpawn`). It never lowers the safety limits.
 - **Beginners** (`raidsStarted == 0`) get the beach facing the yacht. If it is unsafe, they get the safe point nearest their suitcase.
@@ -94,7 +108,7 @@ For reserved servers, matchmaking would replace the choice of raid in `RaidServi
 
 ## Loot
 
-28 shared containers: Beach 4, BeachClub 5, Reception 4, Hotel 5, Maintenance 5, Marina 5. Each always holds one item, whatever the population. `LootTable` rolls a rarity first (base 55/27/12/5/1, with overrides per location), then an item of that rarity from the location's pool of the 19 valuables. A rarity missing from a pool has no chance there.
+60 shared containers: Beach 5, BeachClub 5, Reception 4, Hotel 6, Shops 5, Villas 8, Gardens 8 (with the spa), Maintenance 11 (with staff quarters), Tunnels 3, Marina 5. That is 5 each for 12 players with 6 bag slots, so a full raid stays contested. Each always holds one item, whatever the population. `LootTable` rolls a rarity first (base 55/27/12/5/1, with overrides per location), then an item of that rarity from the location's pool of the 26 valuables. A rarity missing from a pool has no chance there.
 
 - **Contents** are rolled on the server from a private seed, on the first valid request of each shared raid. They are sent to nobody until claimed, and unclaimed loot is never saved.
 - **Claims.** `OpenContainer` carries only a container id and the `raidId`. The server checks the phase, the shared raid, the `raidId`, the container, distance and life, then adds the item before marking the container as claimed. A full bag uses nothing up.
@@ -215,6 +229,20 @@ Studio playtests save to `Profiles_Studio`. To use a separate profile, set the s
 - The starter suitcase is tagged `CoralSuitcase`, with string attribute `SuitcaseId` and a `ProximityPrompt` inside.
 - Optional sounds: `SoundService.RaidCues.ClaspClick`, `SoundService.RaidCues.PouchSnap`.
 - The blockout builder in `tools/blockout` (outside the Rojo runtime project) generates all of the above, plus the island terrain and level geometry. To rebuild it, see `tools/README.md`.
+
+## Known limits of deployment, spawns, loot and the map
+
+As of Milestone 4.2.2. Persistence limits are listed above.
+
+- **Streaming** has only been tested with simulated slow and failed requests, not on a poor connection.
+- **Spawns.** Two pairs of points can see each other: Beach and Forecourt (118 studs), and CourtyardWest and StaffDormitory (166). Neither beach point has hard cover.
+- **Load.** 12 players have only been simulated. The largest multiplayer test used two Studio clients.
+- **Extraction.** Boarding and the marker use the first extraction only, and some messages still say "Pier 3".
+- **Rollback.** A server without the Milestone 4.2.2 items rejects a profile that holds one, so do not roll back after release.
+- **Devices.** Tunnel traversal, loot, extraction and redeployment passed on an iPhone 17 Pro, before the last canopy and vine corrections. Those were confirmed visually afterwards. Frame rate and memory have not been measured on any phone, and no low-end device has been tried.
+- **Performance.** Desktop frame time in Studio was unchanged, but CPU and GPU times and triangle counts rose over the audit baseline and the cause is not known. Measured before the last corrections, which only shortened vines and thinned one slab.
+- **Tooling.** No strict Luau type-check has been run, because no analyser is installed.
+- **Cosmetic.** Deferred foliage intersections are listed in `ART_BACKLOG.md`.
 
 ## Not built yet
 

@@ -53,8 +53,8 @@ level geometry untouched. `.clear()` removes all generated content. `.validate()
 | `workspace.Landmarks.Yacht` | model, `PrimaryPart = Hull` | spawn facing; streaming set to Persistent |
 | `workspace.Extracts.Pier3` | model, `PrimaryPart = ExtractPad` on Pier 3 | `RaidService` 14-stud extract radius, client marker |
 | `ResortBlockout.Terrace.CoralSuitcase` | tag `CoralSuitcase`, `SuitcaseId = "BeachTerrace"`, one-tap `ProximityPrompt` | `LootService` (12-stud reach), client prompt handler |
-| `workspace.Spawns.<SpawnId>` | 8 invisible markers, tag `SpawnPoint`, attributes `SpawnId`, `Area` | `SpawnWorld` |
-| `ResortBlockout.Loot.<ContainerId>` | 28 models, tag `LootContainer`, attributes `ContainerId`, `Location`, one-tap `ProximityPrompt` | `LootWorld` |
+| `workspace.Spawns.<SpawnId>` | 22 invisible markers, tag `SpawnPoint`, attributes `SpawnId`, `Area` | `SpawnWorld` |
+| `ResortBlockout.Loot.<ContainerId>` | 60 models, tag `LootContainer`, attributes `ContainerId`, `Location`, one-tap `ProximityPrompt` | `LootWorld` |
 
 ## Island and districts
 
@@ -70,8 +70,8 @@ Change the island in `Land.luau`, then rebuild. Builds are deterministic.
 | `Staff`, `Spa` | laundry, kitchen, dormitory, delivery yard; cliffside spa, cove, grotto, cliff lookout |
 | `Flora`, `Greenery`, `Build` | planting kit, seeded planting, shared construction helpers |
 
-- **Future sites:** `ResortBlockout.FutureSites` holds invisible markers with attribute `FutureSite` = `Extraction`, `Loot`
-  or `Spawn`. Nothing in the game reads them yet.
+- **Future sites:** `ResortBlockout.FutureSites` holds invisible markers with attribute `FutureSite` = `Extraction`.
+  Nothing in the game reads them yet.
 - **Vegetation:** plant models carry `VegetationRole` = `Decor`, `Concealment` or `Landmark`. A graphics preset may thin
   `Decor`, but must keep `Concealment` for every player.
 - **Measuring:** `.survey()` prints the island size and the walking distance from each district to Pier 3, and warns about
@@ -114,6 +114,14 @@ walks each reference route for floor, steps that need a jump, unclimbable rises 
 lists solid blocks that overlap. This is a static check: it does not replace a playtest on real devices.
 
 `Placement.validate` checks that each container rests on the ground, touches nothing and can be reached on foot from the
-beach, and that each arrival point is clear and has a walking route to the extraction.
+beach, and that each arrival point is clear and has a walking route to the extraction. It fails points closer than 45 studs
+and lists the pairs that can see each other.
+
+`Clearance` checks that terrain does not rise through floors and stairs or into the covered routes in `Land.VOIDS`. Terrain
+renders about 2 studs past its last solid cell, so level a building site at least one 4-stud cell past its floor.
+
+`Clearance` also checks the hotel roofs: nothing hangs through the reception canopy, no vine hangs through the level-2
+slab, and the canopy's two pieces share no face. `Flora.restOn` trims long vines to lie on both. Vines elsewhere are not
+checked; known cases are listed in `ART_BACKLOG.md`.
 
 The coast guards have `CanQuery = false`, so raycasts pass through them. Turn it on temporarily to test for gaps.

@@ -130,8 +130,6 @@ function Garden.build(ctx: Kit.Ctx)
 	buildStairs(garden)
 	buildRetaining(Kit.model(garden, "RetainingWall"))
 	buildCover(Kit.model(garden, "Cover"))
-	Build.site(ctx, "Loot", "GardenPavilion", 28, 14.2, -261)
-	Build.site(ctx, "Spawn", "UpperTerraceWest", -78, 14, -270)
 end
 
 return Garden

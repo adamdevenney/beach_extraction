@@ -48,6 +48,10 @@ local function buildDock(model: Model)
 	Kit.box(model, "WharfStripS", 140, FLOOR, -80, 144, Y.Dock, -74, S.Concrete)
 	Kit.box(model, "WharfStripN", 140, FLOOR, -58, 144, Y.Dock, -45, S.Concrete)
 	Kit.steps(model, "StaffStair", "z", -1, -80, 150, 162, { -2, -1 }, 2, FLOOR, S.Concrete) -- up to the staff quarters
+	-- Paved landing: terrain cannot hold a clean edge this close to the drop.
+	for i, l in { { 135, -92, 150, -81.5 }, { 141.5, -81.5, 150, -80 }, { 150, -92, 162, -84 }, { 162, -92, 169, -82 } } do
+		Kit.box(model, `StaffLanding{i}`, l[1], FLOOR, l[2], l[3], Y.Plaza, l[4], S.Concrete)
+	end
 	Kit.guard(model, "NorthGuard", 140, Y.Dock, -45, 190, Y.Dock + GUARD_UP, -44.5)
 	Kit.guard(model, "EastGuardS", 190, Y.Dock, -80, 190.5, Y.Dock + GUARD_UP, -56)
 	Kit.guard(model, "EastGuardN", 190, Y.Dock, -48, 190.5, Y.Dock + GUARD_UP, -45)

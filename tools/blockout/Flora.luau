@@ -108,6 +108,43 @@ function Flora.vines(parent: Instance, x0: number, x1: number, z: number, out: n
 	end
 end
 
+-- Half the size of the world-aligned box around a part.
+function Flora.extents(part: BasePart): Vector3
+	local cf, half = part.CFrame, part.Size / 2
+	local x, y, z = cf.XVector * half.X, cf.YVector * half.Y, cf.ZVector * half.Z
+	return Vector3.new(
+		math.abs(x.X) + math.abs(y.X) + math.abs(z.X),
+		math.abs(x.Y) + math.abs(y.Y) + math.abs(z.Y),
+		math.abs(x.Z) + math.abs(y.Z) + math.abs(z.Z)
+	)
+end
+
+-- The lowest point of a part that stands over or under a level box, or nil when it is clear of its footprint.
+function Flora.lowestOver(part: BasePart, roof: BasePart): number?
+	local half, over = Flora.extents(part), Flora.extents(roof)
+	local apart = part.Position - roof.Position
+	if math.abs(apart.X) < half.X + over.X and math.abs(apart.Z) < half.Z + over.Z then
+		return part.Position.Y - half.Y
+	end
+	return nil
+end
+
+-- Vines longer than the drop to a roof below are cut to lie on it. Trimming afterwards leaves the seeded planting as it was.
+function Flora.restOn(planting: Instance, top: number, lowestOver: (BasePart) -> number?)
+	for _, part in planting:GetDescendants() do
+		if not part:IsA("BasePart") or part.Name ~= "Strand" then
+			continue
+		end
+		local low = lowestOver(part)
+		if low and low < top and part.Position.Y + Flora.extents(part).Y > top then
+			local up = part.CFrame.UpVector
+			local cut = (top - low) / up.Y
+			part.Size -= Vector3.new(0, cut, 0)
+			part.CFrame += up * (cut / 2)
+		end
+	end
+end
+
 function Flora.balcony(parent: Instance, x0: number, x1: number, z: number, out: number, y: number, rng: Random)
 	local model = plant(parent, "BalconyPlanting", "Decor")
 	Flora.vines(model, x0, x1, z, out, y, 9, rng)

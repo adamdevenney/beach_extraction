@@ -6,10 +6,30 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
-local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
+local Configs = Shared:WaitForChild("Configs")
+local Destination = require(Configs:WaitForChild("Destination"))
+local Occupations = require(Configs:WaitForChild("Occupations"))
+local Clock = require(script.Parent.Clock)
 local WorldQuery = require(script.Parent.WorldQuery)
 
+local STREAM_POLL_SECONDS = 0.1
+
 local CharacterService = {}
+
+-- Yields for at most `seconds`. Asks for the area around `position` to be sent before the player gets there. True means
+-- the request finished, not that everything arrived: StreamingIntegrityMode still pauses a client standing on nothing.
+function CharacterService.stream(player: Player, position: Vector3, seconds: number): boolean
+	local finished, ok = false, false
+	task.spawn(function()
+		ok = pcall(player.RequestStreamAroundAsync, player, position, seconds)
+		finished = true
+	end)
+	local giveUpAt = Clock.time() + seconds
+	while not finished and Clock.time() < giveUpAt do
+		Clock.wait(STREAM_POLL_SECONDS)
+	end
+	return finished and ok
+end
 
 -- Yields. Returns false and the reason when no usable character appears.
 function CharacterService.load(player: Player): (boolean, string?)
@@ -36,7 +56,7 @@ end
 
 function CharacterService.remove(player: Player)
 	-- Streaming follows the character, so a player without one needs an explicit focus.
-	player.ReplicationFocus = WorldQuery.part("Landmarks", "Yacht")
+	player.ReplicationFocus = WorldQuery.part("Landmarks", Destination.arrivalLandmark)
 	local character = player.Character
 	if character then
 		player.Character = nil

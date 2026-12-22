@@ -33,8 +33,7 @@ function SpawnService.score(spot: SpawnWorld.Spot, enemies: { Vector3 }, loot: {
 	local at = spot.cframe.Position
 	local sinceUsed = Clock.time() - (usedAt[spot.id] or -math.huge)
 	local enemyDistance = nearest(at, enemies)
-	local extract = WorldQuery.position("Extracts", "Pier3")
-	local extractDistance = if extract then (extract - at).Magnitude else math.huge
+	local extractDistance = nearest(at, WorldQuery.extracts())
 	if
 		sinceUsed < Config.REUSE_SECONDS
 		or enemyDistance < Config.MIN_ENEMY_DISTANCE
@@ -57,6 +56,7 @@ function SpawnService.score(spot: SpawnWorld.Spot, enemies: { Vector3 }, loot: {
 	end
 	return Config.ENEMY_DISTANCE.weight * share(enemyDistance, Config.ENEMY_DISTANCE.best)
 		+ Config.EXTRACT_DISTANCE.weight * share(extractDistance, Config.EXTRACT_DISTANCE.best)
+		+ Config.COVER_WEIGHT * SpawnWorld.cover(spot)
 		- Config.LOOT_DISTANCE.weight * share(nearest(at, loot), Config.LOOT_DISTANCE.worst)
 		- Config.SEEN_PENALTY * seenBy
 		- Config.RECENT_PENALTY.weight * (1 - share(sinceUsed, Config.RECENT_PENALTY.seconds))
