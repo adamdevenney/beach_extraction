@@ -1,0 +1,166 @@
+--!strict
+-- ResortBlockout: rebuilds the Sun-Bleached Resort blockout in the open place (Studio edit mode, command bar or MCP).
+-- Replaces only instances marked GeneratedBy=ResortBlockout; anything else at a contract path is moved, never deleted.
+
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Kit = require(script.Kit)
+local Beach = require(script.Beach)
+local Arrival = require(script.Arrival)
+local Hotel = require(script.Hotel)
+local HotelUpper = require(script.HotelUpper)
+local Plaza = require(script.Plaza)
+local Service = require(script.Service)
+local Marina = require(script.Marina)
+local Validate = require(script.Validate)
+
+local ResortBlockout = {}
+
+ResortBlockout.VERSION = "0.1.0"
+
+-- workspace container -> generated child it must hold (src/server/Services: RaidService, WorldQuery).
+local CONTRACT: { [string]: string } = { Spawns = "Beach", Landmarks = "Yacht", Extracts = "Pier3" }
+-- Studio Baseplate-template parts that overlap the site (name -> ClassName); moved, never deleted.
+local TEMPLATE: { [string]: string } = { Baseplate = "Part", SpawnLocation = "SpawnLocation" }
+
+local function isGenerated(inst: Instance): boolean
+	return inst:GetAttribute(Kit.ATTR) == Kit.TAG
+end
+
+local function container(name: string): Instance
+	local found = workspace:FindFirstChild(name)
+	if found then
+		return found -- keep whatever the place already uses (Folder or Model)
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = workspace
+	return folder
+end
+
+-- Moves hand-made objects off a contract path so WorldQuery resolves the generated one.
+local function displace(child: Instance)
+	local found = ServerStorage:FindFirstChild("ResortBlockoutDisplaced")
+	local holder: Instance = if found then found else Instance.new("Folder")
+	holder.Name = "ResortBlockoutDisplaced"
+	holder.Parent = ServerStorage
+	warn(`[ResortBlockout] moved {child:GetFullName()} to ServerStorage.ResortBlockoutDisplaced (not generated)`)
+	child.Parent = holder
+end
+
+function ResortBlockout.clear(): number
+	local removed = 0
+	for _, child in workspace:GetChildren() do
+		if isGenerated(child) then
+			child:Destroy()
+			removed += 1
+		end
+	end
+	for folderName, childName in CONTRACT do
+		local folder = workspace:FindFirstChild(folderName)
+		for _, child in (if folder then folder:GetChildren() else {}) do
+			if child.Name == childName and isGenerated(child) then
+				child:Destroy()
+				removed += 1
+			end
+		end
+	end
+	return removed
+end
+
+local function construct(): Model
+	local removed = ResortBlockout.clear()
+	local ctx: Kit.Ctx = {
+		root = Instance.new("Model"),
+		spawns = container("Spawns"),
+		landmarks = container("Landmarks"),
+		extracts = container("Extracts"),
+	}
+	for folderName, childName in CONTRACT do
+		for _, child in container(folderName):GetChildren() do
+			if child.Name == childName then
+				displace(child)
+			end
+		end
+	end
+	-- Template defaults bury the site: Baseplate's top is Y 0 (beach is -6); SpawnLocation sits inside the arcade.
+	for name, className in TEMPLATE do
+		local child = workspace:FindFirstChild(name)
+		if child and child.ClassName == className and not isGenerated(child) then
+			displace(child)
+		end
+	end
+
+	local root = ctx.root
+	root.Name = "ResortBlockout"
+	root:SetAttribute(Kit.ATTR, Kit.TAG)
+	root:SetAttribute("Version", ResortBlockout.VERSION)
+	root:SetAttribute("BuiltAt", DateTime.now():ToIsoDate())
+	Beach.build(ctx)
+	Arrival.build(ctx)
+	Hotel.build(ctx)
+	HotelUpper.build(ctx)
+	Plaza.build(ctx)
+	Service.build(ctx)
+	Marina.build(ctx)
+	root.Parent = workspace
+
+	local yacht = ctx.landmarks:FindFirstChild("Yacht")
+	if yacht and yacht:IsA("Model") then
+		yacht.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- framed from spawn, 450 studs away
+	end
+	print(`[ResortBlockout] v{ResortBlockout.VERSION}: replaced {removed} generated instances`)
+	return root
+end
+
+local function count(roots: { Instance }): (number, number)
+	local parts, solid = 0, 0
+	for _, root in roots do
+		for _, d in root:GetDescendants() do
+			if d:IsA("BasePart") then
+				parts += 1
+				solid += if d.CanCollide then 1 else 0
+			end
+		end
+	end
+	return parts, solid
+end
+
+function ResortBlockout.validate(): number
+	local roots: { Instance } = {}
+	for _, name in { "ResortBlockout", "Spawns", "Landmarks", "Extracts" } do
+		local inst = workspace:FindFirstChild(name)
+		if inst then
+			table.insert(roots, inst)
+		end
+	end
+	local parts, solid = count(roots)
+	local report = Validate.run(roots)
+	print(`[ResortBlockout] {parts} parts ({solid} collidable)`)
+	for _, line in report.passed do
+		print(`[ResortBlockout] ok  {line}`)
+	end
+	for _, line in report.issues do
+		warn(`[ResortBlockout] ISSUE {line}`)
+	end
+	return #report.issues
+end
+
+function ResortBlockout.build(): number
+	assert(not RunService:IsRunning(), "[ResortBlockout] stop the playtest: build runs in edit mode")
+	local started, recording = pcall(function()
+		return ChangeHistoryService:TryBeginRecording("ResortBlockout rebuild")
+	end)
+	local ok, err = pcall(construct)
+	if started and recording then
+		ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	end
+	if not ok then
+		error(`[ResortBlockout] build failed: {err}`)
+	end
+	return ResortBlockout.validate()
+end
+
+return ResortBlockout

@@ -1,5 +1,5 @@
 --!strict
--- HudView.luau: builds the raid HUD instances (kit panel, pouch/board buttons, result panel, Pier 3 marker).
+-- HudView.luau: builds the HUD instances (yacht lobby, pouch/board buttons, results panel, Pier 3 marker).
 -- Layout and palette only, no game logic. Every button is at least 64px so thumbs can hit it.
 
 local UserInputService = game:GetService("UserInputService")
@@ -8,22 +8,21 @@ local Kits = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 
 local IVORY = Color3.fromRGB(244, 239, 227)
 local PETROL = Color3.fromRGB(31, 78, 90)
-local CORAL = Color3.fromRGB(214, 140, 120) -- faded canvas
 local RESCUE = Color3.fromRGB(255, 90, 31) -- exits only, always with BOAT
 local MIN_TOUCH = 64
+local DESTINATION = "The evacuated resort"
 
 export type Hud = {
 	gui: ScreenGui,
 	toast: TextLabel,
-	kitPanel: Frame,
-	kitTitle: TextLabel,
-	kitButtons: { TextButton },
-	riskButton: TextButton,
+	lobby: Frame,
+	deployButton: TextButton,
 	storeButton: TextButton,
 	extractButton: TextButton,
 	resultPanel: Frame,
+	resultTitle: TextLabel,
 	resultBody: TextLabel,
-	retryButton: TextButton,
+	returnButton: TextButton,
 }
 
 local HudView = {}
@@ -70,6 +69,43 @@ local function button(parent: Instance, value: string, size: UDim2, position: UD
 	return b
 end
 
+local function capText(target: TextLabel | TextButton, maxSize: number)
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = maxSize
+	limit.Parent = target
+end
+
+local function buildLobby(gui: ScreenGui): (Frame, TextButton)
+	local lobby = Instance.new("Frame")
+	lobby.Name, lobby.Size, lobby.BackgroundTransparency, lobby.Visible = "Lobby", UDim2.fromScale(1, 1), 1, false
+	lobby.Parent = gui
+
+	local title = text(lobby, "SUN-BLEACHED RESORT", UDim2.new(1, -48, 0.14, 0), UDim2.new(0, 24, 0, 16))
+	title.Font, title.TextXAlignment, title.TextColor3 = Enum.Font.GothamBold, Enum.TextXAlignment.Left, IVORY
+	capText(title, 48)
+
+	local card = frame(lobby, UDim2.new(1, -32, 0, 184), UDim2.new(0.5, 0, 1, -16))
+	card.AnchorPoint, card.Visible = Vector2.new(0.5, 1), true
+	local width = Instance.new("UISizeConstraint")
+	width.MaxSize = Vector2.new(460, math.huge)
+	width.Parent = card
+
+	local kit = Kits.get(Kits.DEFAULT_KIT)
+	local details = {
+		`Destination: {DESTINATION}`,
+		`Loadout: {kit.displayName} ({table.concat(kit.starterGear, ", ")})`,
+	}
+	for i, detail in details do
+		local line = text(card, detail, UDim2.new(1, -32, 0, 28), UDim2.fromOffset(16, 12 + (i - 1) * 32))
+		line.TextXAlignment = Enum.TextXAlignment.Left
+		capText(line, 20)
+	end
+	local deployButton = button(card, "", UDim2.new(1, -32, 0, 80), UDim2.fromOffset(16, 88), PETROL)
+	deployButton.Name = "Deploy"
+	capText(deployButton, 36)
+	return lobby, deployButton
+end
+
 function HudView.build(playerGui: Instance): Hud
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RaidHud"
@@ -80,37 +116,33 @@ function HudView.build(playerGui: Instance): Hud
 	local toast = text(gui, "", UDim2.new(0.5, 0, 0, 36), UDim2.new(0.25, 0, 0, 12))
 	toast.TextStrokeColor3, toast.TextStrokeTransparency = IVORY, 0.2
 
-	local kitPanel = frame(gui, UDim2.fromScale(0.6, 0.5), UDim2.fromScale(0.5, 0.45))
-	local kitTitle = text(kitPanel, "Choose your kit", UDim2.fromScale(0.9, 0.14), UDim2.fromScale(0.05, 0.03))
-	local kitButtons: { TextButton } = {}
-	for i, kitId in Kits.ORDER do
-		local kit = Kits.get(kitId)
-		local label = `{HudView.key(tostring(i))}{kit.displayName}\n{kit.blurb}`
-		kitButtons[i] = button(kitPanel, label, UDim2.fromScale(0.29, 0.5), UDim2.fromScale(0.035 + (i - 1) * 0.32, 0.2), PETROL)
-	end
-	local riskButton = button(kitPanel, "", UDim2.fromScale(0.6, 0.18), UDim2.fromScale(0.2, 0.77), CORAL)
+	local lobby, deployButton = buildLobby(gui)
 
 	-- Bottom-right thumb zone. Board sits above Pouch and is the only rescue-orange control.
 	local storeButton = button(gui, "", UDim2.fromOffset(150, 72), UDim2.new(1, -170, 1, -100), PETROL)
 	local extractButton = button(gui, "", UDim2.fromOffset(150, 72), UDim2.new(1, -170, 1, -184), RESCUE)
 
 	local resultPanel = frame(gui, UDim2.fromScale(0.55, 0.55), UDim2.fromScale(0.5, 0.5))
-	local resultBody = text(resultPanel, "", UDim2.fromScale(0.9, 0.68), UDim2.fromScale(0.05, 0.04))
-	local retryButton = button(resultPanel, `{HudView.key("Enter")}Raid again`,
+	local resultTitle = text(resultPanel, "", UDim2.fromScale(0.9, 0.16), UDim2.fromScale(0.05, 0.05))
+	resultTitle.Font = Enum.Font.GothamBold
+	capText(resultTitle, 40)
+	local resultBody = text(resultPanel, "", UDim2.fromScale(0.9, 0.46), UDim2.fromScale(0.05, 0.24))
+	capText(resultBody, 24)
+	local returnButton = button(resultPanel, `{HudView.key("Enter")}Return to Yacht`,
 		UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.25, 0.76), PETROL)
+	capText(returnButton, 28)
 
 	return {
 		gui = gui,
 		toast = toast,
-		kitPanel = kitPanel,
-		kitTitle = kitTitle,
-		kitButtons = kitButtons,
-		riskButton = riskButton,
+		lobby = lobby,
+		deployButton = deployButton,
 		storeButton = storeButton,
 		extractButton = extractButton,
 		resultPanel = resultPanel,
+		resultTitle = resultTitle,
 		resultBody = resultBody,
-		retryButton = retryButton,
+		returnButton = returnButton,
 	}
 end
 

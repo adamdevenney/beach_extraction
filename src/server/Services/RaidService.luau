@@ -1,5 +1,5 @@
 --!strict
--- RaidService.luau: each player's raid lifecycle: beach spawn, 15s kit window, Pier 3 reveal, death and extraction.
+-- RaidService.luau: each player's lifecycle: Yacht, Deploying, Looting, Boarding, Results and back to Yacht.
 -- Server-authoritative. A raid settles exactly once per raidId, whether by extraction, death or disconnect.
 
 local Players = game:GetService("Players")
@@ -10,12 +10,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Kits = require(Shared:WaitForChild("Configs"):WaitForChild("Kits"))
+local CharacterService = require(script.Parent.CharacterService)
 local LootService = require(script.Parent.LootService)
 local ProfileService = require(script.Parent.ProfileService)
 local RequestGuard = require(script.Parent.RequestGuard)
 local WorldQuery = require(script.Parent.WorldQuery)
 
-local PIER_REVEAL_SECONDS = 50 -- CLAUDE.md: reveal Pier 3 by 60s
+local DEPLOY_TIMEOUT_SECONDS = 15
+local PIER_REVEAL_SECONDS = 50 -- GDD: a clear Pier 3 route by 60s
 local BOARDING_SECONDS = 5
 local EXTRACT_RADIUS = 14
 
@@ -23,7 +25,7 @@ local RaidService = {}
 RaidService.Hooks = ProfileService.Hooks -- onVillaWatchDisplayed, onCrewInviteOffered, onYachtRepairsOffered, onCosmeticsUnlocked
 
 local states: { [Player]: Types.PlayerRaidState } = {}
-local rng = Random.new()
+local raidConnections: { [Player]: { RBXScriptConnection } } = {}
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -40,36 +42,48 @@ local function push(player: Player, result: Types.ActionResult?)
 	end
 end
 
-local function applyKitStats(humanoid: Humanoid, kitId: Types.KitId)
-	local kit = Kits.get(kitId)
-	humanoid.MaxHealth = kit.maxHealth
-	humanoid.Health = kit.maxHealth
-	humanoid.WalkSpeed = kit.walkSpeed
+local function newState(phase: Types.RaidPhase): Types.PlayerRaidState
+	return {
+		raidId = HttpService:GenerateGUID(false),
+		raidNumber = 0,
+		phase = phase,
+		kitId = Kits.DEFAULT_KIT,
+		lossPolicy = "ProtectAll",
+		carried = {},
+		pouch = { capacity = Kits.POUCH_CAPACITY, slots = {} },
+		pierRevealed = false,
+		raidStartedAt = 0,
+		boardingEndsAt = nil,
+	}
 end
 
-local function applyKit(player: Player, state: Types.PlayerRaidState, kitId: Types.KitId, riskOptIn: boolean)
-	state.kitId = kitId
-	state.riskOptIn = state.lossPolicy == "OptionalRisk" and riskOptIn
-	state.phase = "Looting"
-	local humanoid = WorldQuery.humanoid(player)
-	if humanoid then
-		applyKitStats(humanoid, kitId)
+local function hidePier(player: Player)
+	local hidden: Types.PierMarker = { visible = false, position = nil }
+	Remotes.PierMarkerUpdated:FireClient(player, hidden)
+end
+
+local function leaveRaidWorld(player: Player)
+	for _, connection in raidConnections[player] or {} do
+		connection:Disconnect()
 	end
-end
-
-local function placeOnBeach(character: Model)
-	local spawnAt = WorldQuery.position("Spawns", "Beach")
-	if not spawnAt then
-		warn("[RaidService] workspace.Spawns.Beach missing; using default spawn")
+	raidConnections[player] = nil
+	if not player.Parent then
 		return
 	end
-	local standAt = spawnAt + Vector3.new(rng:NextNumber(-4, 4), 3, rng:NextNumber(-4, 4))
-	local yacht = WorldQuery.position("Landmarks", "Yacht")
-	local lookAt = if yacht then Vector3.new(yacht.X, standAt.Y, yacht.Z) else standAt + Vector3.zAxis
-	if (lookAt - standAt).Magnitude < 0.1 then
-		lookAt = standAt + Vector3.zAxis
-	end
-	character:PivotTo(CFrame.lookAt(standAt, lookAt))
+	hidePier(player)
+	CharacterService.remove(player)
+end
+
+local function enterYacht(player: Player, result: Types.ActionResult?)
+	states[player] = newState("Yacht")
+	leaveRaidWorld(player)
+	push(player, result)
+end
+
+local function enterResults(player: Player, state: Types.PlayerRaidState)
+	state.phase, state.boardingEndsAt = "Results", nil
+	leaveRaidWorld(player)
+	push(player, nil)
 end
 
 local function settle(player: Player, state: Types.PlayerRaidState): boolean
@@ -82,7 +96,7 @@ end
 
 local function revealPier(player: Player, raidId: string)
 	local state = states[player]
-	if not state or state.raidId ~= raidId or state.phase == "Dead" or state.phase == "Extracted" then
+	if not state or state.raidId ~= raidId or state.phase ~= "Looting" then
 		return
 	end
 	state.pierRevealed = true
@@ -108,8 +122,7 @@ local function completeExtract(player: Player, raidId: string)
 	table.move(state.pouch.slots, 1, #state.pouch.slots, #secured + 1, secured)
 	ProfileService.bank(player, secured)
 	local unlock = ProfileService.recordExtract(player)
-	state.phase, state.boardingEndsAt = "Extracted", nil
-	push(player, nil)
+	enterResults(player, state)
 	Remotes.ExtractionComplete:FireClient(player, unlock, secured)
 end
 
@@ -118,21 +131,19 @@ local function endRaid(player: Player, raidId: string, cause: string)
 	if not state or state.raidId ~= raidId then
 		return
 	end
-	if state.phase ~= "KitSelect" and state.phase ~= "Looting" and state.phase ~= "Boarding" then
+	if state.phase ~= "Looting" and state.phase ~= "Boarding" then
 		return
 	end
 	if not settle(player, state) then
 		return
 	end
 	local losesContraband = state.lossPolicy == "LoseUnsecuredContraband"
-		or (state.lossPolicy == "OptionalRisk" and state.riskOptIn)
 	local lost: { Types.LootItem }, kept: { Types.LootItem } = {}, {}
 	for _, item in state.carried do
 		table.insert(if losesContraband and item.category == "Contraband" then lost else kept, item)
 	end
 	table.move(state.pouch.slots, 1, #state.pouch.slots, #kept + 1, kept) -- the pouch is never lost
 	ProfileService.bank(player, kept)
-	state.phase, state.boardingEndsAt = "Dead", nil
 
 	local recap: Types.DeathRecap = {
 		raidNumber = state.raidNumber,
@@ -142,83 +153,65 @@ local function endRaid(player: Player, raidId: string, cause: string)
 		survivedSeconds = math.floor(now() - state.raidStartedAt),
 		cause = cause,
 	}
-	push(player, nil)
+	enterResults(player, state)
 	if player.Parent then
 		Remotes.ShowDeathRecap:FireClient(player, recap)
 	end
 end
 
-local function startRaid(player: Player)
-	local raidNumber = ProfileService.beginRaid(player)
-	local t = now()
-	local state: Types.PlayerRaidState = {
-		raidId = HttpService:GenerateGUID(false),
-		raidNumber = raidNumber,
-		phase = "KitSelect",
-		kitId = nil,
-		lossPolicy = ProfileService.lossPolicyFor(raidNumber),
-		riskOptIn = false,
-		carried = {},
-		pouch = { capacity = Kits.POUCH_CAPACITY, slots = {} },
-		pierRevealed = false,
-		raidStartedAt = t,
-		kitSelectEndsAt = t + Kits.KIT_SELECT_SECONDS,
-		boardingEndsAt = nil,
+local function beginRaid(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
+	local raidId = state.raidId
+	raidConnections[player] = {
+		humanoid.Died:Connect(function()
+			endRaid(player, raidId, "Knocked out")
+		end),
+		-- A character can be removed without Died firing, for example by falling out of the world.
+		player.CharacterRemoving:Connect(function()
+			endRaid(player, raidId, "Knocked out")
+		end),
 	}
-	states[player] = state -- set before yielding so a double retry is rejected
-	local raidId = state.raidId
-	local hidden: Types.PierMarker = { visible = false, position = nil }
-	Remotes.PierMarkerUpdated:FireClient(player, hidden)
-	push(player, nil)
-
-	task.delay(Kits.KIT_SELECT_SECONDS, function()
-		local current = states[player]
-		if current and current.raidId == raidId and current.phase == "KitSelect" then
-			applyKit(player, current, Kits.DEFAULT_KIT, false)
-			push(player, nil)
-		end
-	end)
+	state.raidNumber = ProfileService.beginRaid(player)
+	state.lossPolicy = ProfileService.lossPolicyFor(state.raidNumber)
+	state.raidStartedAt = now()
+	state.phase = "Looting"
 	task.delay(PIER_REVEAL_SECONDS, revealPier, player, raidId)
-
-	local ok, err = pcall(player.LoadCharacter, player)
-	if not ok then
-		warn("[RaidService] LoadCharacter failed:", err)
-	end
+	push(player, nil)
 end
 
-local function onCharacterAdded(player: Player, character: Model)
-	local state = states[player]
-	if not state then
+local function abortDeploy(player: Player, state: Types.PlayerRaidState, reason: string)
+	if states[player] ~= state or state.phase ~= "Deploying" then
 		return
 	end
-	local raidId = state.raidId
-	task.defer(function()
-		if character.Parent then
-			placeOnBeach(character)
+	warn(`[RaidService] deployment failed: {reason}`)
+	enterYacht(player, { requestId = "", action = "Deploy", ok = false, reason = "DeployFailed" })
+end
+
+local function deploy(player: Player, state: Types.PlayerRaidState)
+	task.delay(DEPLOY_TIMEOUT_SECONDS, abortDeploy, player, state, "timed out")
+	local loaded, err = CharacterService.load(player)
+	local current = states[player]
+	if current ~= state then
+		if current and current.phase == "Yacht" then
+			CharacterService.remove(player) -- the character arrived after the deployment timed out
 		end
-	end)
-	local found = character:WaitForChild("Humanoid", 10)
-	if not found or not found:IsA("Humanoid") then
 		return
 	end
-	local humanoid = found :: Humanoid
-	if state.kitId then
-		applyKitStats(humanoid, state.kitId)
+	local humanoid = if loaded then CharacterService.prepare(player, state.kitId) else nil
+	if humanoid then
+		beginRaid(player, state, humanoid)
+	else
+		abortDeploy(player, state, err or "no living character or no Spawns.Beach")
 	end
-	humanoid.Died:Connect(function()
-		endRaid(player, raidId, "Knocked out")
-	end)
 end
 
-local function onSelectKit(player: Player, kitId: unknown, riskOptIn: unknown): (boolean, string?)
-	local state = states[player]
-	local kit = Kits.parse(kitId)
-	if not state or state.phase ~= "KitSelect" then
-		return false, "NotSelecting"
-	elseif not kit then
-		return false, "BadKit"
+local function onDeploy(player: Player): (boolean, string?)
+	local current = states[player]
+	if not current or current.phase ~= "Yacht" then
+		return false, "NotOnYacht"
 	end
-	applyKit(player, state, kit, riskOptIn == true)
+	local state = newState("Deploying")
+	states[player] = state -- set before yielding so a second request is rejected
+	task.defer(deploy, player, state)
 	return true, nil
 end
 
@@ -234,12 +227,12 @@ local function onStartExtract(player: Player): (boolean, string?)
 	return true, nil
 end
 
-local function onRequestRetry(player: Player): (boolean, string?)
+local function onReturnToYacht(player: Player): (boolean, string?)
 	local state = states[player]
-	if state and state.phase ~= "Dead" and state.phase ~= "Extracted" then
+	if not state or state.phase ~= "Results" then
 		return false, "RaidInProgress"
 	end
-	task.spawn(startRaid, player) -- replaces state synchronously, then yields on LoadCharacter
+	enterYacht(player, nil)
 	return true, nil
 end
 
@@ -256,27 +249,21 @@ function RaidService.start()
 		push = push,
 	})
 
-	Remotes.SelectKit.OnServerEvent:Connect(function(player: Player, requestId: unknown, kitId: unknown, risk: unknown)
-		RequestGuard.run(player, requestId, "SelectKit", push, function()
-			return onSelectKit(player, kitId, risk)
+	local function handle(remote: RemoteEvent, action: string, handler: (Player) -> (boolean, string?))
+		remote.OnServerEvent:Connect(function(player: Player, requestId: unknown)
+			RequestGuard.run(player, requestId, action, push, function()
+				return handler(player)
+			end)
 		end)
-	end)
-	Remotes.StartExtract.OnServerEvent:Connect(function(player: Player, requestId: unknown)
-		RequestGuard.run(player, requestId, "StartExtract", push, function()
-			return onStartExtract(player)
-		end)
-	end)
-	Remotes.RequestRetry.OnServerEvent:Connect(function(player: Player, requestId: unknown)
-		RequestGuard.run(player, requestId, "RequestRetry", push, function()
-			return onRequestRetry(player)
-		end)
-	end)
+	end
+	handle(Remotes.Deploy, "Deploy", onDeploy)
+	handle(Remotes.StartExtract, "StartExtract", onStartExtract)
+	handle(Remotes.ReturnToYacht, "ReturnToYacht", onReturnToYacht)
 
 	local function onPlayerAdded(player: Player)
-		player.CharacterAdded:Connect(function(character: Model)
-			onCharacterAdded(player, character)
-		end)
-		startRaid(player)
+		if not states[player] then
+			enterYacht(player, nil)
+		end
 	end
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, player in Players:GetPlayers() do
@@ -288,6 +275,7 @@ function RaidService.start()
 		if state then
 			endRaid(player, state.raidId, "Disconnected") -- a disconnect counts as death under the same loss policy
 		end
+		leaveRaidWorld(player)
 		states[player] = nil
 		ProfileService.release(player)
 		RequestGuard.clear(player)

@@ -20,24 +20,22 @@ export type PouchState = {
 	slots: { LootItem }, -- waterproof: never lost on death
 }
 
-export type RaidPhase = "Lobby" | "KitSelect" | "Looting" | "Boarding" | "Extracted" | "Dead"
+export type RaidPhase = "Yacht" | "Deploying" | "Looting" | "Boarding" | "Results"
 
--- Raid 1 protects everything, raid 2 risks contraband only if the player opts in,
--- raid 3+ loses unsecured contraband on death.
+-- Raid 1 protects everything. Raid 2 only risks contraband on an opt-in, which no screen offers yet,
+-- so it protects everything too. Raid 3+ loses unsecured contraband on death.
 export type LossPolicy = "ProtectAll" | "OptionalRisk" | "LoseUnsecuredContraband"
 
 export type PlayerRaidState = {
 	raidId: string,
 	raidNumber: number,
 	phase: RaidPhase,
-	kitId: KitId?,
+	kitId: KitId,
 	lossPolicy: LossPolicy,
-	riskOptIn: boolean,
 	carried: { LootItem }, -- unsecured
 	pouch: PouchState,
 	pierRevealed: boolean,
 	raidStartedAt: number, -- workspace:GetServerTimeNow() on both sides
-	kitSelectEndsAt: number,
 	boardingEndsAt: number?,
 }
 

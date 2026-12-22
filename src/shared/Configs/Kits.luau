@@ -16,7 +16,6 @@ export type KitStats = {
 local Kits = {}
 
 Kits.POUCH_CAPACITY = 2
-Kits.KIT_SELECT_SECONDS = 15
 Kits.DEFAULT_KIT = "Lifeguard" :: Types.KitId
 Kits.ORDER = { "Lifeguard", "Bellhop", "Groundskeeper" } :: { Types.KitId }
 

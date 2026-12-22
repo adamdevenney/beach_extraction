@@ -1,5 +1,5 @@
 --!strict
--- init.client.luau: raid HUD and input. Touch and keyboard from the first build; remotes only via Shared.Remotes.
+-- init.client.luau: lobby, raid HUD and results input. Touch and keyboard; remotes only via Shared.Remotes.
 -- Feedback stays local, but every outcome comes from the server through RaidStateUpdated.
 
 local Players = game:GetService("Players")
@@ -8,13 +8,15 @@ local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local HttpService = game:GetService("HttpService")
 local SoundService = game:GetService("SoundService")
+local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local Kits = require(Shared:WaitForChild("Configs"):WaitForChild("Kits"))
 
-local HudView = require(script:WaitForChild("Controllers"):WaitForChild("HudView"))
+local Controllers = script:WaitForChild("Controllers")
+local HudView = require(Controllers:WaitForChild("HudView"))
+local CameraView = require(Controllers:WaitForChild("CameraView"))
 
 local player = Players.LocalPlayer
 local BOAT = HudView.BOAT
@@ -22,13 +24,12 @@ local RETRY_AFTER = 2.5
 local key = HudView.key
 
 local hud = HudView.build(player:WaitForChild("PlayerGui"))
-local toast, kitPanel, kitTitle, kitButtons = hud.toast, hud.kitPanel, hud.kitTitle, hud.kitButtons
-local riskButton, storeButton, extractButton = hud.riskButton, hud.storeButton, hud.extractButton
-local resultPanel, resultBody, retryButton = hud.resultPanel, hud.resultBody, hud.retryButton
+local toast, lobby, deployButton = hud.toast, hud.lobby, hud.deployButton
+local storeButton, extractButton = hud.storeButton, hud.extractButton
+local resultPanel, resultTitle, resultBody, returnButton = hud.resultPanel, hud.resultTitle, hud.resultBody, hud.returnButton
 
--- State and requests ----------------------------------------------------------
 local state: Types.PlayerRaidState? = nil
-local riskChoice = false
+local cameraInRaid: boolean? = nil
 local pending: { [string]: boolean } = {}
 local inFlight: { [string]: string } = {} -- action -> requestId
 local toastToken = 0
@@ -78,45 +79,54 @@ end
 
 local function render()
 	local s = state
-	local inRaid = s ~= nil and (s.phase == "Looting" or s.phase == "Boarding")
-	kitPanel.Visible = s ~= nil and s.phase == "KitSelect"
-	riskButton.Visible = s ~= nil and s.lossPolicy == "OptionalRisk"
-	riskButton.Text = `{key("R")}Risk contraband for a bigger haul: {if riskChoice then "ON" else "OFF"}`
+	local phase = if s then s.phase else nil
+	local inRaid = phase == "Looting" or phase == "Boarding"
+	lobby.Visible = phase == "Yacht" or phase == "Deploying"
+	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else `{key("Enter")}DEPLOY`
+	resultPanel.Visible = phase == "Results"
+	GuiService.TouchControlsEnabled = inRaid
 	storeButton.Visible = inRaid
-	extractButton.Visible = s ~= nil and s.pierRevealed and s.phase == "Looting"
+	extractButton.Visible = s ~= nil and s.pierRevealed and phase == "Looting"
 	extractButton.Text = `{BOAT} {key("G")}Board`
 	if s then
 		storeButton.Text = `{key("F")}Pouch {#s.pouch.slots}/{s.pouch.capacity}`
-		if s.phase == "KitSelect" or inRaid then
-			resultPanel.Visible = false
-		end
 	end
 end
 
-local function chooseKit(index: number)
-	local kitId = Kits.ORDER[index]
-	if kitId and state and state.phase == "KitSelect" then
-		send(Remotes.SelectKit, "SelectKit", kitId, riskChoice)
+local function updateCamera()
+	local phase = if state then state.phase else nil
+	local inRaid = phase == "Looting" or phase == "Boarding"
+	if inRaid == cameraInRaid then
+		return
+	end
+	cameraInRaid = inRaid
+	if inRaid then
+		CameraView.follow(player.Character or player.CharacterAdded:Wait())
+	else
+		CameraView.showYacht()
+	end
+end
+
+local function deploy()
+	if state and state.phase == "Yacht" then
+		send(Remotes.Deploy, "Deploy")
 	end
 end
 
 local function store()
-	send(Remotes.TransferLoot, "TransferLoot", nil)
+	if storeButton.Visible then
+		send(Remotes.TransferLoot, "TransferLoot", nil)
+	end
 end
 
 local function extract()
 	send(Remotes.StartExtract, "StartExtract")
 end
 
-local function retry()
-	if resultPanel.Visible then
-		send(Remotes.RequestRetry, "RequestRetry")
+local function returnToYacht()
+	if state and state.phase == "Results" then
+		send(Remotes.ReturnToYacht, "ReturnToYacht")
 	end
-end
-
-local function toggleRisk()
-	riskChoice = not riskChoice
-	render()
 end
 
 local function itemNames(items: { Types.LootItem }): string
@@ -127,7 +137,6 @@ local function itemNames(items: { Types.LootItem }): string
 	return if #names > 0 then table.concat(names, ", ") else "nothing"
 end
 
--- Server events ---------------------------------------------------------------
 local REASONS: { [string]: string } = {
 	PouchFull = "Pouch full",
 	NothingToStore = "Nothing to store",
@@ -136,6 +145,7 @@ local REASONS: { [string]: string } = {
 	AlreadyLooted = "Already opened",
 	NotReady = "Exit not open yet",
 	RaidInProgress = "Raid in progress",
+	DeployFailed = "Couldn't deploy. Try again",
 }
 
 Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRaidState, result: Types.ActionResult?)
@@ -158,6 +168,7 @@ Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRa
 		end
 	end
 	render()
+	updateCamera()
 end)
 
 local marker: Part? = nil
@@ -176,18 +187,19 @@ end)
 
 local POLICY_TEXT: { [Types.LossPolicy]: string } = {
 	ProtectAll = "First raid: everything you found is protected.",
-	OptionalRisk = "Second raid: you only lose contraband if you chose to risk it.",
+	OptionalRisk = "Second raid: everything you found is protected.",
 	LoseUnsecuredContraband = "Contraband outside the pouch is lost.",
 }
 
 Remotes.ShowDeathRecap.OnClientEvent:Connect(function(recap: Types.DeathRecap)
+	resultTitle.Text = "Lost at the resort"
 	resultBody.Text = `{recap.cause} after {recap.survivedSeconds}s\n{POLICY_TEXT[recap.lossPolicy]}\n`
 		.. `Kept: {itemNames(recap.keptItems)}\nLost: {itemNames(recap.lostItems)}`
-	resultPanel.Visible = true
 end)
 
 Remotes.ExtractionComplete.OnClientEvent:Connect(function(unlock: Types.ExtractUnlockState, secured: { Types.LootItem })
-	local lines = { `{BOAT} Extracted (#{unlock.successfulExtracts})`, `Secured: {itemNames(secured)}` }
+	resultTitle.Text = `{BOAT} Extracted`
+	local lines = { `Extraction #{unlock.successfulExtracts}`, `Secured: {itemNames(secured)}` }
 	if unlock.villaWatchDisplayed then
 		table.insert(lines, "The gold watch is on display in your villa.")
 	end
@@ -198,28 +210,21 @@ Remotes.ExtractionComplete.OnClientEvent:Connect(function(unlock: Types.ExtractU
 		table.insert(lines, "Resort boutique unlocked.")
 	end
 	resultBody.Text = table.concat(lines, "\n")
-	resultPanel.Visible = true
 end)
 
--- Input: every action has a thumb-sized button and a key ----------------------
-for i, b in kitButtons do
-	b.Activated:Connect(function()
-		chooseKit(i)
-	end)
-end
-riskButton.Activated:Connect(toggleRisk)
+-- Every action has a thumb-sized button and a key.
+deployButton.Activated:Connect(deploy)
 storeButton.Activated:Connect(store)
 extractButton.Activated:Connect(extract)
-retryButton.Activated:Connect(retry)
+returnButton.Activated:Connect(returnToYacht)
 
 local KEYS: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.One] = function() chooseKit(1) end,
-	[Enum.KeyCode.Two] = function() chooseKit(2) end,
-	[Enum.KeyCode.Three] = function() chooseKit(3) end,
-	[Enum.KeyCode.R] = function() if riskButton.Visible and kitPanel.Visible then toggleRisk() end end,
 	[Enum.KeyCode.F] = store,
 	[Enum.KeyCode.G] = function() if extractButton.Visible then extract() end end,
-	[Enum.KeyCode.Return] = retry,
+	[Enum.KeyCode.Return] = function()
+		deploy()
+		returnToYacht()
+	end,
 }
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	local action = if processed then nil else KEYS[input.KeyCode]
@@ -238,18 +243,6 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 	if type(suitcaseId) == "string" then
 		cue("ClaspClick") -- on hand contact, before the server answers
 		send(Remotes.LootSuitcase, "LootSuitcase", suitcaseId)
-	end
-end)
-
--- Kit countdown: shared server clock, so it matches the server's 15s auto-pick.
-task.spawn(function()
-	while true do
-		local s = state
-		if s and s.phase == "KitSelect" then
-			local left = math.max(0, math.ceil(s.kitSelectEndsAt - workspace:GetServerTimeNow()))
-			kitTitle.Text = `Choose your kit ({left}s)`
-		end
-		task.wait(0.25)
 	end
 end)
 

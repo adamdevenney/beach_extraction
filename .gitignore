@@ -1,6 +1,10 @@
 *.rbxl
 *.rbxlx
 *.rbxmx
+tools/build/
 sourcemap.json
 .DS_Store
 Thumbs.db
+
+*.rbxl.lock
+*.rbxlx.lock

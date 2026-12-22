@@ -4,19 +4,29 @@
 
 local WorldQuery = {}
 
--- WorldQuery.position("Extracts", "Pier3") -> workspace.Extracts.Pier3 pivot position, or nil.
-function WorldQuery.position(...: string): Vector3?
+local function find(names: { string }): PVInstance?
 	local node: Instance? = workspace
-	for _, name in { ... } do
+	for _, name in names do
 		if not node then
 			return nil
 		end
 		node = node:FindFirstChild(name)
 	end
-	if node and node:IsA("PVInstance") then
-		return (node :: PVInstance):GetPivot().Position
+	return if node and node:IsA("PVInstance") then node :: PVInstance else nil
+end
+
+-- WorldQuery.position("Extracts", "Pier3") -> workspace.Extracts.Pier3 pivot position, or nil.
+function WorldQuery.position(...: string): Vector3?
+	local found = find({ ... })
+	return if found then found:GetPivot().Position else nil
+end
+
+function WorldQuery.part(...: string): BasePart?
+	local found = find({ ... })
+	if found and found:IsA("Model") then
+		return found.PrimaryPart
 	end
-	return nil
+	return if found and found:IsA("BasePart") then found else nil
 end
 
 function WorldQuery.humanoid(player: Player): Humanoid?

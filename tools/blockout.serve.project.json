@@ -1,0 +1,11 @@
+{
+  "name": "ResortBlockoutTool",
+  "tree": {
+    "$className": "DataModel",
+    "ServerStorage": {
+      "ResortBlockout": {
+        "$path": "blockout"
+      }
+    }
+  }
+}
