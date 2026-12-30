@@ -10,6 +10,7 @@ local Occupations = require(Configs:WaitForChild("Occupations"))
 local Profile = require(script.Parent.Profile)
 
 type SavedItem = { uid: string, itemId: string }
+type SavedRaid = { raidId: string, committed: { SavedItem }, insured: SavedItem? }
 export type Data = { [string]: any }
 export type Migration = (Data) -> Data
 
@@ -34,7 +35,8 @@ end
 local function decodeItems(saved: { SavedItem }): { Types.ItemInstance }
 	local items: { Types.ItemInstance } = {}
 	for _, item in saved do
-		table.insert(items, { uid = item.uid, itemId = item.itemId, ownership = "Personal" })
+		local owned: Types.ItemInstance = { uid = item.uid, itemId = item.itemId, ownership = "Personal" }
+		table.insert(items, owned)
 	end
 	return items
 end
@@ -47,8 +49,20 @@ local function isId(value: unknown): boolean
 	return type(value) == "string" and #value > 0 and #value <= MAX_ID_LENGTH
 end
 
-local function isIdList(value: unknown): boolean
+-- Other keys would survive iteration but hide from table.find, which guards against settling a raid twice.
+local function isList(value: unknown): boolean
 	if type(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for _ in value :: { [unknown]: unknown } do
+		count += 1
+	end
+	return count == #(value :: { unknown })
+end
+
+local function isIdList(value: unknown): boolean
+	if not isList(value) then
 		return false
 	end
 	for _, id in value :: { unknown } do
@@ -63,6 +77,8 @@ end
 local function checkItems(value: unknown, seen: { [string]: boolean }): string?
 	if type(value) ~= "table" then
 		return "item list is missing"
+	elseif not isList(value) then
+		return "malformed item list"
 	end
 	for _, item in value :: { any } do
 		if type(item) ~= "table" or not isId(item.uid) or type(item.itemId) ~= "string" then
@@ -75,6 +91,29 @@ local function checkItems(value: unknown, seen: { [string]: boolean }): string?
 		seen[item.uid] = true
 	end
 	return nil
+end
+
+local function checkRaid(value: unknown, settledRaids: { string }, seen: { [string]: boolean }): string?
+	if type(value) ~= "table" then
+		return "malformed raid"
+	end
+	local raid = value :: Data
+	if not isId(raid.raidId) then
+		return "malformed raid"
+	elseif table.find(settledRaids, raid.raidId) then
+		return "raid is both active and settled"
+	end
+	local problem = checkItems(raid.committed, seen)
+	local insured = raid.insured
+	if problem or insured == nil then
+		return problem
+	end
+	for _, item in raid.committed do
+		if type(insured) == "table" and item.uid == insured.uid then
+			return if item.itemId == insured.itemId then nil else "insured item does not match its reservation"
+		end
+	end
+	return checkItems({ insured }, seen)
 end
 
 function ProfileSchema.validate(data: Data): string?
@@ -91,22 +130,8 @@ function ProfileSchema.validate(data: Data): string?
 	local problem = checkItems(data.stash, seen)
 	if problem or data.raid == nil then
 		return problem
-	elseif type(data.raid) ~= "table" or not isId(data.raid.raidId) then
-		return "malformed raid"
-	elseif table.find(data.settledRaids, data.raid.raidId) then
-		return "raid is both active and settled"
 	end
-	local raidProblem = checkItems(data.raid.committed, seen)
-	local insured = data.raid.insured
-	if raidProblem or insured == nil then
-		return raidProblem
-	end
-	for _, item in data.raid.committed do
-		if type(insured) == "table" and item.uid == insured.uid then
-			return if item.itemId == insured.itemId then nil else "insured item does not match its reservation"
-		end
-	end
-	return checkItems({ insured }, seen)
+	return checkRaid(data.raid, data.settledRaids, seen)
 end
 
 -- One item, either among the reserved equipment or found in the raid.
@@ -187,18 +212,20 @@ function ProfileSchema.decode(saved: unknown, migrations: { Migration }?): (Prof
 	profile.holdings.stash = decodeItems(data.stash)
 	profile.holdings.loadout = table.clone(data.loadout)
 	profile.holdings.settledRaids = table.clone(data.settledRaids)
-	if data.raid then
-		local committed = decodeItems(data.raid.committed)
-		local items, insured = table.clone(committed), data.raid.insured
+	local raid: SavedRaid? = data.raid
+	if raid then
+		local committed = decodeItems(raid.committed)
+		local items, insured = table.clone(committed), raid.insured
 		local reserved = false
 		for _, item in committed do
 			reserved = reserved or (insured ~= nil and item.uid == insured.uid)
 		end
 		if insured and not reserved then
-			table.insert(items, { uid = insured.uid, itemId = insured.itemId, ownership = "Scavenged" })
+			local find: Types.ItemInstance = { uid = insured.uid, itemId = insured.itemId, ownership = "Scavenged" }
+			table.insert(items, find)
 		end
 		profile.holdings.raid = {
-			raidId = data.raid.raidId,
+			raidId = raid.raidId,
 			committed = committed,
 			inventory = { items = items, bagSlots = 0, insuredUid = if insured then insured.uid else nil },
 		}

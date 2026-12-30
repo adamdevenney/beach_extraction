@@ -32,18 +32,18 @@ return {
 		local a = server.startRaid("A")
 		store.advance(80)
 		local b = server.startRaid("B")
-		assert(#a.seen == 3 and #b.seen == 3)
-		for i, view in a.seen do
-			assert(view.id == b.seen[i].id and view.position == b.seen[i].position)
+		assert(#assert(a.seen) == 3 and #assert(b.seen) == 3)
+		for i, view in assert(a.seen) do
+			assert(view.id == assert(b.seen)[i].id and view.position == assert(b.seen)[i].position)
 		end
-		assert(seen(a, PIER).status == "Open")
+		assert(assert(seen(a, PIER)).status == "Open")
 	end,
 	["a raid keeps its draw through deaths, exits and new arrivals, and the next one starts afresh"] = function()
 		local store, server = start(DOCK, ROOFTOP)
 		local a, b = server.startRaid("A"), server.startRaid("B")
 		local function ids(): string
 			local list = {}
-			for _, view in server.extraction.views(server.cycle.snapshot().id) do
+			for _, view in assert(server.extraction.views(server.cycle.snapshot().id)) do
 				table.insert(list, view.id)
 			end
 			return table.concat(list, ",")
@@ -55,31 +55,31 @@ return {
 		store.advance(1)
 		server.overrides.alternatives = { COVE }
 		server.startRaid("C")
-		assert(ids() == first and seen(b, DOCK).status == "Incoming")
+		assert(ids() == first and assert(seen(b, DOCK)).status == "Incoming")
 		store.advance(DURATION)
 		assert(server.cycle.snapshot().id ~= cycleId and server.extraction.views(cycleId) == nil)
 		assert(server.shown.ServiceDock == "Closed" and server.shown.Rooftop == "Closed")
 		server.overrides.alternatives = { DOCK, COVE }
 		assert(server.raids.returnToYacht(b) and server.raids.deploy(b))
 		store.advance(0)
-		assert(seen(b, DOCK).status == "NeedsRadio" and seen(b, COVE).status == "Open", "the radio call carried over")
+		assert(assert(seen(b, DOCK)).status == "NeedsRadio" and assert(seen(b, COVE)).status == "Open", "the radio call carried over")
 	end,
 	["the rooftop is announced a minute ahead, opens and leaves on time"] = function()
 		local store, server = start(ROOFTOP)
 		local player = server.startRaid("A")
-		local startedAt = server.cycle.snapshot().startedAt
-		assert(seen(player, ROOFTOP).status == "Later" and seen(player, ROOFTOP).opensAt == nil)
+		local startedAt = assert(server.cycle.snapshot().startedAt)
+		assert(assert(seen(player, ROOFTOP)).status == "Later" and assert(seen(player, ROOFTOP)).opensAt == nil)
 		store.advance(139.9)
-		assert(seen(player, ROOFTOP).status == "Later")
+		assert(assert(seen(player, ROOFTOP)).status == "Later")
 		store.advance(0.2)
-		assert(seen(player, ROOFTOP).status == "Incoming" and seen(player, ROOFTOP).opensAt == startedAt + 200)
+		assert(assert(seen(player, ROOFTOP)).status == "Incoming" and assert(seen(player, ROOFTOP)).opensAt == startedAt + 200)
 		player.zone = ROOFTOP
 		rejects("NotReady", server.board(player))
 		store.advance(60)
-		assert(seen(player, ROOFTOP).status == "Open" and seen(player, ROOFTOP).closesAt == startedAt + 290)
+		assert(assert(seen(player, ROOFTOP)).status == "Open" and assert(seen(player, ROOFTOP)).closesAt == startedAt + 290)
 		assert(server.shown.Rooftop == "Open")
 		store.advance(90)
-		assert(seen(player, ROOFTOP).status == "Closed" and server.shown.Rooftop == "Closed")
+		assert(assert(seen(player, ROOFTOP)).status == "Closed" and server.shown.Rooftop == "Closed")
 		rejects("ExtractClosed", server.board(player))
 		player.zone = PIER
 		assert(server.board(player), "Pier 3 was not left as a way out")
@@ -109,18 +109,18 @@ return {
 	["a radio call brings the boat once, however often it is made"] = function()
 		local store, server = start(DOCK)
 		local a, b = server.startRaid("A"), server.startRaid("B")
-		assert(seen(a, DOCK).status == "NeedsRadio")
+		assert(assert(seen(a, DOCK)).status == "NeedsRadio")
 		a.zone = DOCK
 		rejects("NotReady", server.board(a))
 		assert(call(server, a))
-		local opensAt = seen(b, DOCK).opensAt
+		local opensAt = assert(seen(b, DOCK)).opensAt
 		assert(opensAt == store.now() + 30 and server.shown.ServiceDock == "Incoming")
 		store.advance(20)
 		rejects("AlreadyCalled", call(server, a))
 		rejects("AlreadyCalled", call(server, b))
-		assert(seen(b, DOCK).opensAt == opensAt, "a second call moved the arrival")
+		assert(assert(seen(b, DOCK)).opensAt == opensAt, "a second call moved the arrival")
 		store.advance(10)
-		assert(seen(a, DOCK).status == "Open")
+		assert(assert(seen(a, DOCK)).status == "Open")
 		rejects("AlreadyCalled", call(server, b))
 		b.zone = DOCK
 		assert(server.board(a) and server.board(b))

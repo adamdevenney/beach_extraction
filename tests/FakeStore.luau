@@ -4,6 +4,7 @@
 
 local Services = game:GetService("ServerScriptService").Server.Services
 local HttpService = game:GetService("HttpService")
+local ProfileSchema = require(Services.ProfileSchema)
 local ProfileSession = require(Services.ProfileSession)
 local ProfileStorage = require(Services.ProfileStorage)
 
@@ -13,18 +14,50 @@ export type Fault = "refuse" | "ambiguous" | "contend"
 
 type Task = { at: number, order: number, run: () -> () }
 
+export type Record = {
+	revision: number,
+	lock: { id: string }?,
+	data: ProfileSchema.Data,
+}
+
+export type State = {
+	clock: number,
+	down: boolean,
+	faults: { Fault },
+	intervene: () -> (),
+	requests: number,
+	sleeps: { number },
+	held: thread?,
+	hold: boolean,
+}
+
+export type Store = {
+	state: State,
+	deps: ProfileSession.Deps,
+	now: () -> number,
+	wait: (number) -> (),
+	delay: (number, (...any) -> ...any, ...any) -> (),
+	advance: (number) -> (),
+	resume: () -> (),
+	fail: (number, Fault) -> (),
+	read: (string) -> any, -- the raw saved record, which specs also corrupt on purpose
+	write: (string, unknown) -> (),
+	open: (string) -> (ProfileSession.Session?, string?),
+	mustOpen: (string) -> ProfileSession.Session,
+}
+
 local FakeStore = {}
 
-function FakeStore.new()
+function FakeStore.new(): Store
 	local memory = ProfileStorage.memory()
-	local fake = {
+	local fake: State = {
 		clock = 1000,
 		down = false, -- every request fails while true
-		faults = {} :: { Fault }, -- consumed one per request
+		faults = {}, -- consumed one per request
 		intervene = function() end,
 		requests = 0,
-		sleeps = {} :: { number },
-		held = nil :: thread?,
+		sleeps = {},
+		held = nil,
 		hold = false, -- pauses the next request until its thread is resumed
 	}
 	local tasks: { Task } = {}

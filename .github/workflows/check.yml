@@ -1,0 +1,46 @@
+name: Static checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    # Static analysis and builds only. The Roblox Studio runtime tests do not run here.
+    name: Static checks (no Studio tests)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rokit 1.2.0 and pinned tools
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ROKIT_SHA256: F9BA1704014FF67D51E8005F605955C7C26D2429A5312A9419DC477FC310E96D
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $zip = Join-Path $env:RUNNER_TEMP 'rokit.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'rokit'
+          Invoke-WebRequest -UseBasicParsing -OutFile $zip -Uri 'https://github.com/rojo-rbx/rokit/releases/download/v1.2.0/rokit-1.2.0-windows-x86_64.zip'
+          if ((Get-FileHash $zip).Hash -ne $env:ROKIT_SHA256) { throw 'Rokit download hash mismatch' }
+          Expand-Archive $zip $dir
+          & "$dir\rokit.exe" self-install
+          if ($LASTEXITCODE -ne 0) { throw 'rokit self-install failed' }
+          $bin = "$HOME\.rokit\bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$bin\rokit.exe" authenticate github --token $env:GITHUB_TOKEN
+          & "$bin\rokit.exe" install --no-trust-check
+          if ($LASTEXITCODE -ne 0) { throw 'rokit install failed' }
+
+      - name: Run checks against the recorded baseline
+        shell: powershell
+        run: ./tools/check.ps1 -Ratchet -Show 20; exit $LASTEXITCODE

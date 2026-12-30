@@ -11,7 +11,7 @@ local function leave(phase: any, reason: Enum.CloseReason?, afterSeconds: number
 	departure = Departure.new(function(seconds)
 		waited += seconds
 		if reason and waited >= afterSeconds then
-			Departure.close(departure, reason)
+			Departure.close(assert(departure), reason)
 		end
 	end)
 	if reason and afterSeconds == 0 then

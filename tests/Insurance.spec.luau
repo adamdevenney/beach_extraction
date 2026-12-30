@@ -15,17 +15,17 @@ local function start()
 	return store, server, player, knife
 end
 
-local function crash(store)
+local function crash(store: FakeStore.Store)
 	store.state.clock += 150
 	store.mustOpen(KEY)
 	assert(store.read(KEY).data.raid == nil)
 end
 
-local function saved(store, uids: { string }, message: string)
+local function saved(store: FakeStore.Store, uids: { string }, message: string)
 	assert(FakeServer.stashIs(store.read(KEY), uids), `{message}: {#store.read(KEY).data.stash} saved items`)
 end
 
-local function rejects(reason: string, ok: boolean, actual: string?)
+local function rejects(reason: string, ok: boolean?, actual: string?)
 	assert(not ok and actual == reason, `expected {reason}, got {ok} {actual}`)
 end
 
@@ -59,7 +59,7 @@ return {
 		local store, server, player = start()
 		local watch = server.find(player, "GoldWatch")
 		store.state.down = true
-		local ok, reason
+		local ok: boolean?, reason: string?
 		task.spawn(function()
 			ok, reason = server.insure(player, watch)
 		end)
@@ -86,7 +86,7 @@ return {
 		store.advance(3)
 		store.fail(1, "ambiguous")
 		store.fail(4, "refuse")
-		local ok, reason
+		local ok: boolean?, reason: string?
 		task.spawn(function()
 			ok, reason = server.insure(player, ring)
 		end)
@@ -113,7 +113,7 @@ return {
 		assert(server.insure(player, watch))
 		store.advance(3)
 		store.state.hold = true
-		local ok, reason
+		local ok: boolean?, reason: string?
 		task.spawn(function()
 			ok, reason = server.insure(player, ring)
 		end)
@@ -172,7 +172,7 @@ return {
 	["loaned items and dead players cannot insure"] = function()
 		local store, server, player = start()
 		local requests = store.state.requests
-		for _, item in server.profiles.get(player).holdings.raid.inventory.items do
+		for _, item in assert(assert(server.profiles.get(player)).holdings.raid).inventory.items do
 			if item.ownership == "Loaner" then
 				rejects("LoanerItem", server.insure(player, item.uid))
 			end

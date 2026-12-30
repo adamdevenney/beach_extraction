@@ -58,7 +58,9 @@ function Shape.coast(x: number, z: number): (number, number)
 	for _, b in coast do
 		local d2, t = toSegment(x, z, a, b)
 		if d2 < best then
-			best, cliff = d2, lerp(a[3], b[3], t)
+			-- Separate statements: luau-lsp types a paired assignment from a call as number?.
+			best = d2
+			cliff = lerp(a[3], b[3], t)
 		end
 		if (a[2] > z) ~= (b[2] > z) and x < (b[1] - a[1]) * (z - a[2]) / (b[2] - a[2]) + a[1] then
 			inside = not inside
@@ -137,7 +139,8 @@ function Shape.sample(x: number, z: number): (number, string, number, number)
 			for i = 1, #t.line - 1 do
 				local d2, along = toSegment(x, z, t.line[i], t.line[i + 1])
 				if d2 < best then
-					best, y = d2, lerp(t.line[i][3], t.line[i + 1][3], along)
+					best = d2
+					y = lerp(t.line[i][3], t.line[i + 1][3], along)
 				end
 			end
 			local edge = math.sqrt(best) - t.path.width / 2

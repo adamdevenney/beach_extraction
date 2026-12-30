@@ -1,0 +1,47 @@
+# Hand-kept so Selene runs offline. Roblox API types are checked by luau-lsp; add a global here when Selene reports a real one.
+base: luau
+name: roblox_project
+globals:
+  CFrame:
+    any: true
+  Color3:
+    any: true
+  Enum:
+    any: true
+  Instance:
+    any: true
+  OverlapParams:
+    any: true
+  Random:
+    any: true
+  RaycastParams:
+    any: true
+  Region3:
+    any: true
+  TweenInfo:
+    any: true
+  UDim:
+    any: true
+  UDim2:
+    any: true
+  Vector2:
+    any: true
+  Vector3:
+    any: true
+  game:
+    any: true
+  script:
+    any: true
+  task:
+    any: true
+  warn:
+    any: true
+  workspace:
+    any: true
+  assert:
+    args:
+      - type: any
+      - type: string
+        required: false
+  DateTime:
+    any: true

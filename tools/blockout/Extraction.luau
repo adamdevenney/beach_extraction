@@ -7,7 +7,6 @@ local CollectionService = game:GetService("CollectionService")
 local Kit = require(script.Parent.Kit)
 local Metrics = require(script.Parent.Metrics)
 
-local S = Kit.S
 local C = Metrics.Color
 local Y = Metrics.Y
 

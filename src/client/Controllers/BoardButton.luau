@@ -41,9 +41,11 @@ function BoardButton.build(button: TextButton, extracts: ExtractView.Extracts): 
 		end
 		running = true
 		task.spawn(function()
-			while state and state.extracts do
+			local current = state
+			while current and current.extracts and bar.Parent do
 				draw()
 				task.wait(REFRESH_SECONDS)
+				current = state
 			end
 			running = false
 		end)

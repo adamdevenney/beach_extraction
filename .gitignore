@@ -8,3 +8,6 @@ Thumbs.db
 
 *.rbxl.lock
 *.rbxlx.lock
+
+# tooling
+tools/.cache/

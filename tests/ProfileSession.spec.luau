@@ -23,7 +23,7 @@ local function has(session: Session, uid: string): boolean
 end
 
 -- A saved raid carrying a personal knife and an insured watch that was found in it.
-local function raiding(store): (Session, string, string)
+local function raiding(store: FakeStore.Store): (Session, string, string)
 	local session = store.mustOpen(KEY)
 	local holdings = session.profile.holdings
 	local knife = Inventory.create("BasicKnife", "Personal")
@@ -37,7 +37,7 @@ local function raiding(store): (Session, string, string)
 	return session, knife.uid, watch.uid
 end
 
-local function rejoin(store, session: Session): Session
+local function rejoin(store: FakeStore.Store, session: Session): Session
 	assert(ProfileSession.save(store.deps, session, true))
 	return store.mustOpen(KEY)
 end

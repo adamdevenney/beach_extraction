@@ -18,7 +18,7 @@ local function board(spare: number)
 	return store, server, player, knife
 end
 
-local function check(store, server, expected: string, knife: string)
+local function check(store: FakeStore.Store, server: FakeServer.Server, expected: string, knife: string)
 	store.advance(DURATION)
 	local record = store.read("A")
 	local extracted = expected == "Extracted"
@@ -116,7 +116,8 @@ return {
 		check(store, server, "Extracted", knife)
 
 		store, server, player, knife = board(60)
-		server.state(player).boarding.endsAt += 0.5
+		local boarding = assert(server.state(player).boarding)
+		boarding.endsAt += 0.5
 		store.advance(BOARDING)
 		assert(server.state(player).phase == "Boarding", "the timer ran early and cancelled boarding")
 		store.advance(0.5)

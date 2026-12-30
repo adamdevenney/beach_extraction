@@ -27,7 +27,7 @@ end
 
 return {
 	["every seed gives Pier 3 and two different alternatives, and every pair turns up"] = function()
-		local pairsSeen, distinct = {}, 0
+		local pairsSeen: { [string]: number }, distinct = {}, 0
 		for seed = 1, 600 do
 			local ids = {}
 			for _, entry in draw(seed) do
@@ -76,9 +76,9 @@ return {
 	["a scheduled extraction is announced, opens and closes at its exact times"] = function()
 		local entry = { config = named("Rooftop"), opensAfter = 200 }
 		for _, case in {
-			{ 0, "Later" }, { 139.9, "Later" }, { 140, "Incoming" }, { 199.9, "Incoming" }, { 200, "Open" }, { 289.9, "Open" }, { 290, "Closed" }, { 480, "Closed" },
+			{ at = 0, status = "Later" }, { at = 139.9, status = "Later" }, { at = 140, status = "Incoming" }, { at = 199.9, status = "Incoming" }, { at = 200, status = "Open" }, { at = 289.9, status = "Open" }, { at = 290, status = "Closed" }, { at = 480, status = "Closed" },
 		} do
-			assert(status(entry, case[1]) == case[2], `at {case[1]} it was {status(entry, case[1])}`)
+			assert(status(entry, case.at) == case.status, `at {case.at} it was {status(entry, case.at)}`)
 		end
 		local changes, now = {}, 0
 		while true do

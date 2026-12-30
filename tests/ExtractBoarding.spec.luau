@@ -111,7 +111,7 @@ return {
 		store.advance(0)
 		store.advance(60)
 		assert(server.state(player).phase == "Looting" and #server.results == 1)
-		assert(seen(player, DOCK).status == "NeedsRadio", "the earlier call arrived in this raid")
+		assert(assert(seen(player, DOCK)).status == "NeedsRadio", "the earlier call arrived in this raid")
 	end,
 	["loaned gear and insurance follow the same rules at every exit"] = function()
 		local store, server = start(COVE)

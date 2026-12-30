@@ -13,7 +13,7 @@ local function start()
 	return store, FakeServer.new(store)
 end
 
-local function check(store, uids: { string }, message: string)
+local function check(store: FakeStore.Store, uids: { string }, message: string)
 	local record = store.read(KEY)
 	assert(FakeServer.stashIs(record, uids), `{message}: {#record.data.stash} saved items`)
 	assert(record.data.raid == nil, `{message}: the raid is still active`)
@@ -30,7 +30,7 @@ local function depart(events: { string }, reason: Enum.CloseReason?): boolean
 		elseif event == "leave" then
 			server.leave(player)
 		else
-			task.spawn(server.exit.close, reason)
+			task.spawn(server.exit.close, assert(reason))
 		end
 		store.advance(0.3)
 	end
@@ -70,11 +70,11 @@ return {
 		store.advance(30)
 		assert(#server.results > 0 and not server.results[#server.results].saved)
 		assert(server.raids.returnToYacht(player))
-		assert(server.state(player).lastRaid.saved == false, "the lobby hides the pending save")
+		assert(assert(server.state(player).lastRaid).saved == false, "the lobby hides the pending save")
 		assert(store.read(KEY).data.raid ~= nil)
 		store.state.down = false
 		store.advance(20)
-		assert(server.state(player).lastRaid.saved == true, "the lobby never saw the confirmation")
+		assert(assert(server.state(player).lastRaid).saved == true, "the lobby never saw the confirmation")
 		check(store, { knife, watch }, "extraction")
 	end,
 	["an extraction whose response was lost is applied once"] = function()
@@ -221,7 +221,8 @@ return {
 			local store, server = start()
 			local player = server.startRaid(KEY)
 			player.alive = false
-			player[event].fire()
+			local signal = if event == "Died" then player.Died else player.CharacterRemoving
+			signal.fire()
 			store.advance(1)
 			assert(#server.results == 1 and server.results[1].outcome == "Died", `{event} did not end the raid`)
 			check(store, {}, event)
@@ -230,7 +231,8 @@ return {
 	["a profile that turns invalid stops, keeps its last save and unlocks"] = function()
 		local store, server = start()
 		local player, knife = server.startRaid(KEY)
-		server.profiles.get(player).currency = -1
+		local profile = assert(server.profiles.get(player))
+		profile.currency = -1
 		player.Died.fire()
 		store.advance(60)
 		assert(player.kicked and server.profiles.get(player) == nil)

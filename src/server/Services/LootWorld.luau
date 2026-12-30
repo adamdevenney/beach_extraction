@@ -42,7 +42,7 @@ function LootWorld.containers(): { Container }
 		seen[id] = true
 		table.insert(found, { id = id, location = location, position = inst:GetPivot().Position, instance = inst :: Instance })
 	end
-	table.sort(found, function(a, b)
+	table.sort(found, function(a: Container, b: Container)
 		return a.id < b.id -- the same seed must always fill the same containers
 	end)
 	cached = found

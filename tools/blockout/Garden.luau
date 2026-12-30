@@ -66,7 +66,8 @@ end
 
 -- One stair climbs clockwise and one anticlockwise, meeting the terrace on either side of the grotto.
 local function buildStairs(model: Model)
-	for name, a in { StairWest = { 200, 232, 238 }, StairEast = { 340, 308, 302 } } do
+	local stairs: { [string]: { number } } = { StairWest = { 200, 232, 238 }, StairEast = { 340, 308, 302 } }
+	for name, a in stairs do
 		Build.arcSteps(model, name, X, Z, 49, 59, a[1], a[2], TERRACE + 1, -0.4, (TERRACE + 0.4) / (TERRACE + 1), S.Limestone)
 		Kit.block(model, `{name}Landing`, Vector3.new(22, TERRACE + 1, 12.5), Build.polar(X, Z, 60, a[3]) + Vector3.new(0, TERRACE / 2 - 0.5, 0), S.Limestone)
 		-- Balustrade steps up with the flight on the open side.
@@ -105,7 +106,7 @@ local function buildCover(model: Model)
 		Build.arcWall(model, `Bench{i}`, X, Z, 40, 2.2, a[1], a[2], 4, 0, Metrics.LOW_COVER, S.Limestone)
 	end
 	local rng = Random.new(31)
-	for i, deg in { 5, 62, 115, 176 } do
+	for _, deg in { 5, 62, 115, 176 } do
 		local p = Build.polar(X, Z, 43, deg).Position
 		Flora.urn(model, p.X, 0, p.Z, rng)
 	end

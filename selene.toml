@@ -1,0 +1,5 @@
+std = "roblox_project"
+
+[lints]
+# Layout only; StyLua owns it.
+multiple_statements = "allow"

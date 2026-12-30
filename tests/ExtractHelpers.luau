@@ -3,6 +3,7 @@
 
 local FakeServer = require(script.Parent.FakeServer)
 local FakeStore = require(script.Parent.FakeStore)
+local Types = require(game:GetService("ReplicatedStorage").Shared.Types)
 
 local H = {}
 
@@ -22,7 +23,7 @@ function H.rejects(reason: string, ok: boolean, actual: string?)
 	assert(not ok and actual == reason, `expected {reason}, got {ok} {actual}`)
 end
 
-function H.seen(player: any, id: string): any
+function H.seen(player: FakeServer.Player, id: string): Types.ExtractView?
 	for _, view in player.seen or {} do
 		if view.id == id then
 			return view
@@ -31,13 +32,13 @@ function H.seen(player: any, id: string): any
 	return nil
 end
 
-function H.call(server: any, player: any, id: unknown?): (boolean, string?)
+function H.call(server: FakeServer.Server, player: FakeServer.Player, id: unknown?): (boolean, string?)
 	player.Position = server.places.ServiceDock + Vector3.new(0, 0, 30)
 	return server.raids.callExtract(player, if id == nil then H.DOCK else id, server.state(player).raidId)
 end
 
 -- Brings an extraction to the point where it can be boarded.
-function H.open(store: any, server: any, player: any, id: string)
+function H.open(store: FakeStore.Store, server: FakeServer.Server, player: FakeServer.Player, id: string)
 	if id == H.ROOFTOP then
 		store.advance(200)
 	elseif id == H.DOCK then
@@ -46,7 +47,7 @@ function H.open(store: any, server: any, player: any, id: string)
 	end
 end
 
-function H.ended(server: any, player: any, outcome: string)
+function H.ended(server: FakeServer.Server, player: FakeServer.Player, outcome: string)
 	assert(player.result and player.result.outcome == outcome, `expected {outcome}, got {player.result and player.result.outcome}`)
 	local count = 0
 	for _, result in server.results do

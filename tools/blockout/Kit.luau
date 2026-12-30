@@ -205,8 +205,8 @@ function Kit.wall(parent: Instance, name: string, axis: "x" | "z", f0: number, f
 		end
 	end
 	local cursor = from
-	local list = openings or {}
-	table.sort(list, function(a, b)
+	local list: { { number } } = openings or {}
+	table.sort(list, function(a: { number }, b: { number })
 		return a[1] < b[1]
 	end)
 	for i, o in list do

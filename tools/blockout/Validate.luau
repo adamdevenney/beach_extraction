@@ -241,7 +241,7 @@ function Validate.run(roots: { Instance }): Report
 	if pier then
 		checkExtract(r, pier)
 	end
-	for name, points in Metrics.Routes do
+	for name, points in Metrics.Routes :: { [string]: { { number } } } do
 		walkRoute(r, name, points)
 	end
 	checkOverlaps(r, roots)

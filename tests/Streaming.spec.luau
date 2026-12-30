@@ -8,7 +8,6 @@ local function start()
 	local store = FakeStore.new()
 	local server = FakeServer.new(store)
 	server.characters.stream = server.stream
-	server.loads = 0
 	local load = server.characters.load
 	server.characters.load = function(player)
 		server.loads += 1
@@ -18,7 +17,7 @@ local function start()
 end
 
 -- Joins with a personal knife selected, so losing the reservation would show.
-local function join(server, request: (any, Vector3, number) -> ()): any
+local function join(server: FakeServer.Server, request: (FakeServer.Player, Vector3, number) -> ()): FakeServer.Player
 	local player = server.join("A")
 	player.RequestStreamAroundAsync = function(_, position, seconds)
 		player.requests = (player.requests or 0) + 1
@@ -32,11 +31,11 @@ local function hang()
 	coroutine.yield()
 end
 
-local function restored(server, player)
+local function restored(server: FakeServer.Server, player: FakeServer.Player)
 	assert(server.state(player).phase == "Yacht", server.state(player).phase)
-	assert(server.profiles.get(player).holdings.raid == nil, "the reservation was kept")
+	assert(assert(server.profiles.get(player)).holdings.raid == nil, "the reservation was kept")
 	assert(server.cycle.snapshot().participants == 0, "the place in the raid was not given back")
-	assert(server.profiles.get(player).raidsStarted == 0, "a failed deployment counted as a raid")
+	assert(assert(server.profiles.get(player)).raidsStarted == 0, "a failed deployment counted as a raid")
 end
 
 return {
@@ -83,7 +82,7 @@ return {
 		end
 		store.advance(2)
 		assert(server.state(player).raidId == raidId and server.loads == 1 and player.requests == 1)
-		assert(server.profiles.get(player).raidsStarted == 1)
+		assert(assert(server.profiles.get(player)).raidsStarted == 1)
 	end,
 	["leaving while streaming loads no character and frees everything"] = function()
 		local store, server = start()
@@ -109,7 +108,7 @@ return {
 	end,
 	["a character that never loads still returns everything"] = function()
 		local store, server = start()
-		local gate
+		local gate: thread?
 		server.characters.load = function()
 			gate = coroutine.running()
 			coroutine.yield()
@@ -124,7 +123,7 @@ return {
 		store.advance(21)
 		restored(server, player)
 		local before = removed
-		task.spawn(gate)
+		task.spawn(assert(gate))
 		assert(removed == before + 1, "a late character was left on the yacht")
 		restored(server, player)
 	end,

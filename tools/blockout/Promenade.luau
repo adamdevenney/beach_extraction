@@ -79,7 +79,7 @@ local function buildStreet(model: Model, rng: Random)
 	for i, p in { { -323, -117 }, { -316, -110 }, { -322, -108 }, { -234, -72 }, { -262, -101 } } do
 		Props.table(model, `CafeTable{i}`, p[1], -0.4, p[2])
 	end
-	for i, p in { { -175, -88 }, { -229, -66 }, { -236, -97 }, { -300, -92 }, { -308, -128 } } do
+	for _, p in { { -175, -88 }, { -229, -66 }, { -236, -97 }, { -300, -92 }, { -308, -128 } } do
 		Flora.urn(model, p[1], -0.4, p[2], rng)
 	end
 	-- Rear alley clutter.

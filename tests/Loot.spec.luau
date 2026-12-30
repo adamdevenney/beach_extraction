@@ -16,7 +16,7 @@ local function rejects(reason: string, ok: boolean, actual: string?)
 	assert(not ok and actual == reason, `expected {reason}, got {ok} {actual}`)
 end
 
-local function contents(server, seed: number): string
+local function contents(server: FakeServer.Server, seed: number): string
 	local list = {}
 	for id, slot in server.loot.generate(server.containers, seed) do
 		table.insert(list, `{id}={slot.itemId}`)
@@ -76,7 +76,7 @@ return {
 				local sum, count = 0, 0
 				for _, itemId in pool.items do
 					if Items.get(itemId).rarity == rarity then
-						sum, count = sum + Items.get(itemId).value, count + 1
+						sum, count = sum + assert(Items.get(itemId).value), count + 1
 					end
 				end
 				total += weight
@@ -84,9 +84,33 @@ return {
 			end
 			assert(weights.Legendary / total <= 0.025 and (weights.Epic + weights.Legendary) / total <= 0.1, location)
 			assert(weights.Common / total >= 0.4, `{location} rarely disappoints`)
-			best, worst = math.max(best, expected / total), math.min(worst, expected / total)
+			best = math.max(best, expected / total)
+			worst = math.min(worst, expected / total)
 		end
 		assert(best < worst * 2.5, `an average find is worth {worst} in one place and {best} in another`)
+	end,
+	["containers are listed in the order of their ids, whatever order the map gives"] = function()
+		local made: { Part } = {}
+		for _, id in { "~TestB", "!TestC", "~TestA" } do
+			local container = Instance.new("Part")
+			container:SetAttribute("ContainerId", id)
+			container:SetAttribute("Location", "Beach")
+			container:AddTag("LootContainer")
+			container.Parent = workspace
+			table.insert(made, container)
+		end
+		local fresh: any = game:GetService("ServerScriptService").Server.Services:Clone()
+		local ok, containers = pcall(function(): { { id: string } }
+			return (require(fresh.LootWorld) :: any).containers()
+		end)
+		for _, container in made do
+			container:Destroy()
+		end
+		assert(ok, tostring(containers))
+		assert(containers[1].id == "!TestC" and containers[#containers].id == "~TestB")
+		for i = 2, #containers do
+			assert(containers[i - 1].id < containers[i].id, `{containers[i].id} is out of order`)
+		end
 	end,
 	["the same seed fills containers the same way"] = function()
 		local _, server = start()
@@ -114,7 +138,7 @@ return {
 		store.state.clock += 150 -- the server crashes and the profile opens elsewhere
 		local nextServer = FakeServer.new(store)
 		local again = nextServer.join("A")
-		assert(nextServer.profiles.get(again).raidsStarted == 1)
+		assert(assert(nextServer.profiles.get(again)).raidsStarted == 1)
 		assert(nextServer.raids.deploy(again))
 		store.advance(0)
 		assert(not nextServer.state(again).starterAvailable)

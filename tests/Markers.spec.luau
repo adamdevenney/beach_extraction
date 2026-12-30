@@ -10,7 +10,7 @@ return {
 		for _, pair in { { ROOFTOP, COVE }, { ROOFTOP, DOCK }, { COVE, DOCK } } do
 			local _, server = H.start(pair[1], pair[2])
 			local player = server.startRaid("A")
-			assert(#player.seen == 3, `{#player.seen} shown`)
+			assert(#assert(player.seen) == 3, `{#assert(player.seen)} shown`)
 			for _, id in { PIER, ROOFTOP, COVE, DOCK } do
 				local expected = id == PIER or table.find(pair, id) ~= nil
 				assert((H.seen(player, id) ~= nil) == expected, `{pair[1]} and {pair[2]}: {id}`)
@@ -20,7 +20,7 @@ return {
 	["a drawn cove is open from the start, has its own position and can be boarded"] = function()
 		local store, server = H.start(COVE, ROOFTOP)
 		local player = server.startRaid("A")
-		local view = H.seen(player, COVE)
+		local view = assert(H.seen(player, COVE))
 		assert(view.status == "Open" and view.position == server.places.Cove and view.radio == nil)
 		player.zone = COVE
 		assert(server.board(player))
@@ -30,9 +30,9 @@ return {
 	["the service dock leads to its radio until the boat is called, then to the dock"] = function()
 		local _, server = H.start(DOCK, COVE)
 		local player = server.startRaid("A")
-		assert(H.seen(player, DOCK).radio == server.places.ServiceDock + Vector3.new(0, 0, 30))
+		assert(assert(H.seen(player, DOCK)).radio == server.places.ServiceDock + Vector3.new(0, 0, 30))
 		assert(H.call(server, player))
-		local view = H.seen(player, DOCK)
+		local view = assert(H.seen(player, DOCK))
 		assert(view.radio == nil and view.position == server.places.ServiceDock and view.status == "Incoming")
 	end,
 	["the radio cannot be used through a wall"] = function()
@@ -40,7 +40,7 @@ return {
 		local player = server.startRaid("A")
 		player.walledOff = true
 		H.rejects("Obstructed", H.call(server, player))
-		assert(H.seen(player, DOCK).status == "NeedsRadio")
+		assert(assert(H.seen(player, DOCK)).status == "NeedsRadio")
 		player.walledOff = false
 		assert(H.call(server, player))
 		H.rejects("AlreadyCalled", H.call(server, player))

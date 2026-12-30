@@ -23,7 +23,7 @@ local function has(session: Session, uid: string): boolean
 end
 
 -- A saved raid carrying a personal knife and an insured watch that was found in it.
-local function raiding(store): (Session, string, string)
+local function raiding(store: FakeStore.Store): (Session, string, string)
 	local session = store.mustOpen(KEY)
 	local holdings = session.profile.holdings
 	local knife = Inventory.create("BasicKnife", "Personal")
@@ -78,12 +78,12 @@ return {
 		local store = FakeStore.new()
 		local session = store.mustOpen(KEY)
 		local broken = table.clone(store.deps)
-		broken.sleep = function()
+		broken.sleep = function(_: number): ()
 			error("simulated bug")
 		end
 		store.fail(1, "refuse")
 		store.state.hold = true
-		local first, reason, second
+		local first: boolean?, reason: string?, second: boolean?
 		task.spawn(function()
 			first, reason = ProfileSession.save(broken, session)
 		end)
@@ -92,7 +92,7 @@ return {
 			second = ProfileSession.save(store.deps, session)
 		end)
 		store.resume()
-		assert(first == false and string.find(reason, "simulated bug"), `unexpected result: {reason}`)
+		assert(first == false and string.find(reason or "", "simulated bug"), `unexpected result: {reason}`)
 		assert(second == true and not session.busy, "the waiting save never ran")
 		assert(ProfileSession.save(store.deps, session) and store.read(KEY).data.currency == 5)
 	end,

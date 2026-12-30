@@ -14,13 +14,13 @@ local function start()
 	return store, server, player, knife
 end
 
-local function saved(store, key: string, uids: { string })
+local function saved(store: FakeStore.Store, key: string, uids: { string })
 	local record = store.read(key)
 	assert(FakeServer.stashIs(record, uids), `{key} has {#record.data.stash} saved items`)
 	assert(record.data.raid == nil, `{key} still has an active raid`)
 end
 
-local function outcome(player: any, expected: string)
+local function outcome(player: FakeServer.Player, expected: string)
 	assert(player.result and player.result.outcome == expected, `expected {expected}, got {player.result and player.result.outcome}`)
 end
 
@@ -37,7 +37,7 @@ return {
 		store.advance(0.1)
 		outcome(a, "MissedExtraction")
 		outcome(b, "MissedExtraction")
-		assert(#server.results == 2 and a.result.saved)
+		assert(#server.results == 2 and assert(a.result).saved)
 		saved(store, "A", { watch })
 		saved(store, "B", { knifeB })
 		assert(server.cycle.snapshot().phase == "Waiting")
@@ -153,7 +153,7 @@ return {
 		store.resume()
 		store.advance(1)
 		assert(server.state(slow).phase == "Yacht" and slow.result == nil)
-		assert(server.profiles.get(slow).holdings.raid == nil)
+		assert(assert(server.profiles.get(slow)).holdings.raid == nil)
 	end,
 	["expiry during an outage keeps retrying and does not hold up the next raid"] = function()
 		local store, server, player = start()
@@ -163,7 +163,7 @@ return {
 		store.advance(DURATION - 1)
 		store.state.down = true
 		store.advance(20)
-		assert(player.result.outcome == "MissedExtraction" and not player.result.saved)
+		assert(assert(player.result).outcome == "MissedExtraction" and not assert(player.result).saved)
 		assert(server.cycle.snapshot().phase == "Waiting", "an unsaved result kept the raid open")
 		store.state.down = false
 		assert(server.raids.deploy(other))

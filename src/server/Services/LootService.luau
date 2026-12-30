@@ -32,7 +32,7 @@ local LootService = {}
 local seeds = Random.new()
 local world: { cycleId: string, slots: { [string]: Slot } }? = nil
 local insuredAt: { [string]: number } = {} -- raidId -> time of the last insurance write
-local pushState: (Player, Types.ActionResult?) -> () = function() end
+local pushState: (Player, Types.ActionResult?) -> () = function(_player, _result) end -- set by start, before any request can arrive
 
 function LootService.generate(containers: { LootWorld.Container }, seed: number): { [string]: Slot }
 	local rng = Random.new(seed)

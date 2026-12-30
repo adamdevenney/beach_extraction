@@ -16,7 +16,7 @@ local function start(xs: { number }?)
 	return store, server
 end
 
-local function reserve(server, userId: number, enemies: { Vector3 }?, beginner: boolean?): string?
+local function reserve(server: FakeServer.Server, userId: number, enemies: { Vector3 }?, beginner: boolean?): string?
 	local spot = server.spawns.reserve({ userId = userId, enemies = enemies or {}, beginner = beginner == true })
 	return if spot then spot.id else nil
 end
@@ -31,7 +31,7 @@ return {
 		local _, server = start({ 400, -400 })
 		server.containers[1].position = Vector3.new(-410, 0, 0)
 		local loot = { Vector3.new(-410, 0, 0) }
-		assert(server.spawns.score(server.spots[2], {}, loot) > server.spawns.score(server.spots[1], {}, loot))
+		assert(assert(server.spawns.score(server.spots[2], {}, loot)) > assert(server.spawns.score(server.spots[1], {}, loot)))
 	end,
 	["blocked, crowded and near-extraction places are never used"] = function()
 		local _, server = start({ 300, 100, 500 })
@@ -42,7 +42,7 @@ return {
 	["a nearby opponent with a clear view rules a place out, a distant one only counts against it"] = function()
 		local _, server = start({ 300, 600 })
 		local seen = { [300] = true }
-		server.spawnWorld.canSee = function(_, to)
+		server.spawnWorld.canSee = function(_, to: Vector3)
 			return seen[to.X] == true
 		end
 		local loot = {}
@@ -50,13 +50,13 @@ return {
 		assert(score(server.spots[1], { Vector3.new(300, 0, 60) }, loot) == nil)
 		assert(score(server.spots[2], { Vector3.new(600, 0, 60) }, loot) ~= nil, "an opponent behind a wall ruled it out")
 		local visible, hidden = { Vector3.new(300, 0, 300) }, { Vector3.new(600, 0, 300) }
-		assert(score(server.spots[1], visible, loot) < score(server.spots[2], hidden, loot))
+		assert(assert(score(server.spots[1], visible, loot)) < assert(score(server.spots[2], hidden, loot)))
 	end,
 	["cover is preferred, but never over safety"] = function()
 		local _, server = start({ 400, -400 })
 		server.spots[2].cover = 1
 		local loot = {}
-		assert(server.spawns.score(server.spots[2], {}, loot) > server.spawns.score(server.spots[1], {}, loot))
+		assert(assert(server.spawns.score(server.spots[2], {}, loot)) > assert(server.spawns.score(server.spots[1], {}, loot)))
 		assert(reserve(server, 1, { Vector3.new(-380, 0, 0) }) == "Spot1", "cover outweighed a nearby opponent")
 	end,
 	["the nearest of several extractions keeps arrivals away"] = function()
@@ -132,7 +132,7 @@ return {
 		store.advance(11)
 		assert(server.state(b).phase == "Deploying")
 		store.advance(2)
-		assert(server.state(b).phase == "Yacht" and server.profiles.get(b).holdings.raid == nil)
+		assert(server.state(b).phase == "Yacht" and assert(server.profiles.get(b)).holdings.raid == nil)
 		assert(server.cycle.snapshot().participants == 1, "the place in the raid was not given back")
 
 		assert(server.raids.deploy(b))
@@ -143,7 +143,7 @@ return {
 	end,
 	["leaving while deploying frees the place"] = function()
 		local store, server = start({ 300 })
-		local gate
+		local gate: thread?
 		server.characters.load = function()
 			gate = coroutine.running()
 			coroutine.yield()
@@ -155,7 +155,7 @@ return {
 		assert(reserve(server, -1) == nil)
 		server.leave(player)
 		assert(reserve(server, -1) == "Spot1")
-		task.spawn(gate)
+		task.spawn(assert(gate))
 		assert(reserve(server, -2) == nil, "the departed player's deployment took the place back")
 	end,
 	["an opponent who arrives while the character loads moves the arrival"] = function()

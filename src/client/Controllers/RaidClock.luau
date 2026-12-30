@@ -58,9 +58,11 @@ function RaidClock.build(gui: ScreenGui): (endsAt: number?) -> ()
 		end
 		running = true
 		task.spawn(function()
-			while deadline do
-				draw(deadline)
+			local current = deadline
+			while current and label.Parent do
+				draw(current)
 				task.wait(REFRESH_SECONDS)
+				current = deadline
 			end
 			running = false
 		end)

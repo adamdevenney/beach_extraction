@@ -35,10 +35,10 @@ local function room(run: (Room) -> ())
 	local ok, err = pcall(run, {
 		folder = folder,
 		container = container,
-		block = function(size, at)
+		block = function(size: Vector3, at: Vector3)
 			return part(folder, size, at)
 		end,
-		character = function(at)
+		character = function(at: Vector3)
 			local model = Instance.new("Model")
 			local root = part(model, Vector3.new(2, 2, 1), at + Vector3.new(0, STAND, 0))
 			root.Name = "HumanoidRootPart"
@@ -47,7 +47,7 @@ local function room(run: (Room) -> ())
 		end,
 	} :: Room)
 	folder:Destroy()
-	assert(ok, err)
+	assert(ok, tostring(err))
 end
 
 local function wall(r: Room): Part

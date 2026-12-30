@@ -3,13 +3,24 @@
 -- It clones the modules, so live state is never touched, then replaces time, storage, characters and messages.
 
 local Services = game:GetService("ServerScriptService").Server.Services
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Types = require(Shared.Types)
+local FakeStore = require(script.Parent.FakeStore)
+local FakeTypes = require(script.Parent.FakeTypes)
+local ExtractionPlan = require(Services.ExtractionPlan)
+
+export type Player = FakeTypes.Player
+export type Server = FakeTypes.Server
+type Signal = FakeTypes.Signal
+type Spot = FakeTypes.Spot
+type Container = FakeTypes.Container
 
 local FakeServer = {}
 
-local function signal()
-	local handlers: { [any]: (...any) -> () } = {}
+local function signal(): Signal
+	local handlers: { [any]: () -> () } = {}
 	return {
-		Connect = function(_, handler)
+		Connect = function(_, handler: () -> ())
 			local connection = {}
 			connection.Disconnect = function()
 				handlers[connection] = nil
@@ -27,16 +38,16 @@ end
 
 local lastUserId = 0
 
-function FakeServer.player(key: string): any
+function FakeServer.player(key: string): Player
 	lastUserId += 1
 	local player: any = { key = key, UserId = lastUserId, Parent = true, Died = signal(), CharacterRemoving = signal(), alive = true, atPier = true }
-	player.Kick = function(_, message)
+	player.Kick = function(_, message: string)
 		player.kicked = message
 	end
 	return player
 end
 
-function FakeServer.new(store: any)
+function FakeServer.new(store: FakeStore.Store): Server
 	local modules: any = Services:Clone()
 	local Clock = require(modules.Clock) :: any
 	Clock.utc, Clock.time, Clock.wait, Clock.delay = store.now, store.now, store.wait, store.delay
@@ -44,7 +55,7 @@ function FakeServer.new(store: any)
 	Clock.defer = function(action, ...)
 		store.delay(0, action, ...)
 	end
-	Clock.between = function(low, high)
+	Clock.between = function(low: number, high: number)
 		return (low + high) / 2
 	end
 
@@ -54,7 +65,7 @@ function FakeServer.new(store: any)
 			return nil
 		end
 		player.humanoid = player.humanoid or setmetatable({ Died = player.Died }, {
-			__index = function(_, name)
+			__index = function(_, name: string)
 				return if name == "Health" then (if player.alive then 100 else 0) else nil
 			end,
 		})
@@ -77,7 +88,7 @@ function FakeServer.new(store: any)
 	local WorldQuery = require(modules.WorldQuery) :: any
 	-- Pier 3 is at the origin and the other extractions far away. player.zone says which one the player stands in.
 	local places: { [string]: Vector3 } = { Rooftop = Vector3.new(0, 0, 50000), Cove = Vector3.new(0, 0, 60000), ServiceDock = Vector3.new(0, 0, 70000) }
-	WorldQuery.position = function(_, name, child)
+	WorldQuery.position = function(_, name: string, child: string?)
 		return (places[name] or Vector3.zero) + (if child == "Radio" then Vector3.new(0, 0, 30) else Vector3.zero)
 	end
 	WorldQuery.humanoid = humanoid
@@ -87,10 +98,10 @@ function FakeServer.new(store: any)
 	WorldQuery.isNear = function(root)
 		return root ~= nil and root.atPier
 	end
-	WorldQuery.isInZone = function(root, center)
-		return root ~= nil and root.atPier and center == (places[root.zone] or Vector3.zero)
+	WorldQuery.isInZone = function(root: Player?, center: Vector3)
+		return root ~= nil and root.atPier and center == (root.zone and places[root.zone] or Vector3.zero)
 	end
-	WorldQuery.isAliveNear = function(player, target, radius)
+	WorldQuery.isAliveNear = function(player: Player, target: Vector3, radius: number)
 		local near = if target == Vector3.zero then player.atPier else (player.Position - target).Magnitude <= radius
 		return player.alive and near and not player.characterGone
 	end
@@ -103,11 +114,11 @@ function FakeServer.new(store: any)
 	end
 
 	-- A line of arrival points far apart, and one container of each kind of place. Tests may replace either list.
-	local spots: { any } = {}
+	local spots: { Spot } = {}
 	for i = 1, 16 do
 		table.insert(spots, { id = `Spot{i}`, area = "Test", cframe = CFrame.new(200 + i * 100, 0, 0), clear = true })
 	end
-	local containers: { any } = {}
+	local containers: { Container } = {}
 	for i, location in { "Beach", "BeachClub", "Reception", "Hotel", "Maintenance", "Marina", "Shops", "Villas", "Gardens", "Tunnels" } do
 		table.insert(containers, { id = location, location = location, position = Vector3.new(0, 0, i * 100), opened = false })
 	end
@@ -140,16 +151,16 @@ function FakeServer.new(store: any)
 	ExtractionWorld.show = function(marker, status)
 		shown[marker] = status
 	end
-	local overrides: any = {}
+	local overrides: ExtractionPlan.Overrides = {}
 	local StudioOverrides = require(modules.StudioOverrides) :: any
 	StudioOverrides.extraction = function()
 		return overrides
 	end
 
 	local RaidStates = require(modules.RaidStates) :: any
-	local results: { any } = {}
-	local events: { any } = {}
-	RaidStates.send = function(remote, player, payload)
+	local results: { Types.RaidSummary } = {}
+	local events: { { player: Player, id: unknown } } = {}
+	RaidStates.send = function(remote: RemoteEvent, player: Player, payload: any)
 		if remote.Name == "RaidResults" then
 			local result = table.clone(payload)
 			player.result = result
@@ -171,6 +182,7 @@ function FakeServer.new(store: any)
 	local RaidExit = require(modules.RaidExit) :: any
 	local RaidService = require(modules.RaidService) :: any
 	local server = {
+		loads = 0,
 		profiles = ProfileService,
 		raids = RaidService,
 		exit = RaidExit,
@@ -193,28 +205,28 @@ function FakeServer.new(store: any)
 		results = results, -- every summary sent to a client, as it was when sent
 	}
 
-	function server.state(player: any): any
-		return RaidStates.byPlayer[player]
+	function server.state(player: Player): Types.PlayerRaidState
+		return assert(RaidStates.byPlayer[player], "the player has no raid state")
 	end
 
-	function server.join(key: string): any
+	function server.join(key: string): Player
 		local player = FakeServer.player(key)
 		task.spawn(RaidService.join, player)
 		return player
 	end
 
-	function server.removeCharacter(player: any)
+	function server.removeCharacter(player: Player)
 		player.characterGone = true
 		player.CharacterRemoving.fire()
 	end
 
-	function server.leave(player: any)
+	function server.leave(player: Player)
 		task.spawn(RaidExit.leave, player)
 		player.Parent = nil
 	end
 
 	-- Joins and reaches the beach with a personal knife. Returns the knife's uid.
-	function server.startRaid(key: string): (any, string)
+	function server.startRaid(key: string): (Player, string)
 		local player = server.join(key)
 		local holdings = ProfileService.get(player).holdings
 		local knife = Inventory.create("BasicKnife", "Personal")
@@ -227,7 +239,7 @@ function FakeServer.new(store: any)
 	end
 
 	-- Walks to a container and opens it.
-	function server.open(player: any, id: string, raidId: string?): (boolean, string?)
+	function server.open(player: Player, id: string, raidId: string?): (boolean, string?)
 		player.Position = Vector3.new(0, 0, -100)
 		for _, container in containers do
 			if container.id == id then
@@ -238,7 +250,7 @@ function FakeServer.new(store: any)
 		return server.loot.openContainer(player, state, id, raidId or state.raidId)
 	end
 
-	function server.items(player: any): { any }
+	function server.items(player: Player): { Types.ItemInstance }
 		local found = {}
 		for _, item in ProfileService.get(player).holdings.raid.inventory.items do
 			if item.ownership == "Scavenged" then
@@ -248,22 +260,22 @@ function FakeServer.new(store: any)
 		return found
 	end
 
-	function server.find(player: any, itemId: string): string
+	function server.find(player: Player, itemId: string): string
 		local item = Inventory.create(itemId, "Scavenged")
 		assert(Inventory.addFind(ProfileService.get(player).holdings, item))
 		return item.uid
 	end
 
-	function server.insure(player: any, uid: string?): (boolean, string?)
+	function server.insure(player: Player, uid: string?): (boolean, string?)
 		return server.loot.insureItem(player, server.state(player), uid)
 	end
 
 	-- Starts boarding where the player stands: player.zone, or Pier 3.
-	function server.board(player: any, id: string?): (boolean, string?)
+	function server.board(player: Player, id: string?): (boolean, string?)
 		return RaidService.startExtract(player, id or player.zone or "Pier3", server.state(player).raidId)
 	end
 
-	function server.extract(player: any)
+	function server.extract(player: Player)
 		store.advance(50)
 		assert(server.board(player))
 		store.advance(12)
@@ -273,7 +285,7 @@ function FakeServer.new(store: any)
 end
 
 -- True when the saved stash is exactly these uids, in any order.
-function FakeServer.stashIs(record: any, uids: { string }): boolean
+function FakeServer.stashIs(record: FakeStore.Record, uids: { string }): boolean
 	for _, item in record.data.stash do
 		if not table.find(uids, item.uid) then
 			return false

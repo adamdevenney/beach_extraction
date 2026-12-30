@@ -245,7 +245,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. Their simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
@@ -273,7 +273,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - **Rollback.** A server without the Milestone 4.2.2 items rejects a profile that holds one, so do not roll back after release.
 - **Devices.** Tunnel traversal, loot, extraction and redeployment passed on an iPhone 17 Pro, before the last canopy and vine corrections. Those were confirmed visually afterwards. Frame rate and memory have not been measured on any phone, and no low-end device has been tried.
 - **Performance.** Desktop frame time in Studio was unchanged, but CPU and GPU times and triangle counts rose over the audit baseline and the cause is not known. Measured before the last corrections, which only shortened vines and thinned one slab.
-- **Tooling.** No strict Luau type-check has been run, because no analyser is installed.
+- **Tooling.** Strict analysis and lint are clean. Formatting still reports the debt recorded in `tools/check-baseline.json`. CI does not run the Studio tests.
 - **Cosmetic.** Deferred foliage intersections are listed in `ART_BACKLOG.md`.
 
 ## Not built yet
@@ -285,4 +285,4 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.
-- Automated tests for remotes, characters and the client.
+- Automated tests for remotes, characters and most of the client.

@@ -15,7 +15,7 @@ local function rejects(reason: string, ok: boolean, actual: string?)
 end
 
 -- Records shared timeline events in the order they fire.
-local function record(server): { string }
+local function record(server: FakeServer.Server): { string }
 	local fired = {}
 	for _, event in RaidConfig.EVENTS do
 		server.cycle.on(event.id, function()
@@ -41,7 +41,7 @@ return {
 		local second = server.startRaid("B")
 		local a, b = server.state(first), server.state(second)
 		assert(a.cycleId == b.cycleId and a.raidId ~= b.raidId, "raid identities are mixed up")
-		assert(b.cycle.id == snapshot.id and b.cycle.endsAt == snapshot.endsAt, "joining moved the deadline")
+		assert(assert(b.cycle).id == snapshot.id and assert(b.cycle).endsAt == snapshot.endsAt, "joining moved the deadline")
 		server.leave(second)
 		store.advance(5)
 		assert(server.cycle.snapshot().endsAt == snapshot.endsAt, "leaving moved the deadline")
@@ -118,7 +118,7 @@ return {
 		assert(server.cycle.snapshot().participants == 1, "a timed out deployment kept its place")
 		store.resume()
 		store.advance(1)
-		assert(server.state(failed).phase == "Yacht" and server.profiles.get(failed).holdings.raid == nil)
+		assert(server.state(failed).phase == "Yacht" and assert(server.profiles.get(failed)).holdings.raid == nil)
 		assert(server.raids.deploy(failed))
 	end,
 	["nobody enters the same raid twice, even after rejoining"] = function()
@@ -142,7 +142,7 @@ return {
 		rejects("AlreadyPlayed", server.raids.deploy(again))
 	end,
 	["extraction, death and disconnects leave the others in play"] = function()
-		local store, server = start()
+		local _, server = start()
 		local stays = server.startRaid("A")
 		local endsAt = server.cycle.snapshot().endsAt
 		local extracted, dead, gone = server.startRaid("B"), server.startRaid("C"), server.startRaid("D")
@@ -150,7 +150,7 @@ return {
 		dead.Died.fire()
 		server.leave(gone)
 		server.extract(extracted)
-		assert(extracted.result.outcome == "Extracted" and dead.result.outcome == "Died")
+		assert(assert(extracted.result).outcome == "Extracted" and assert(dead.result).outcome == "Died")
 		assert(server.state(stays).phase == "Looting" and stays.result == nil)
 		assert(server.cycle.snapshot().endsAt == endsAt and server.cycle.snapshot().participants == 1)
 	end,
@@ -244,7 +244,7 @@ return {
 		local fresh = server.cycle.snapshot()
 		assert(old.cycleId ~= fresh.id)
 		server.cycle.leave(player.UserId, old.cycleId)
-		assert(not server.cycle.enter(player.UserId, old.cycleId) and server.cycle.endsAt(old.cycleId) == nil)
+		assert(not server.cycle.enter(player.UserId, assert(old.cycleId)) and server.cycle.endsAt(old.cycleId) == nil)
 		server.exit.finish(player, old, "Died")
 		store.advance(479)
 		assert(server.state(player).phase == "Looting" and server.cycle.snapshot().endsAt == fresh.endsAt)

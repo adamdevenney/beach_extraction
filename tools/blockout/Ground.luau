@@ -31,7 +31,7 @@ local MATERIALS: { { any } } = {
 }
 
 -- The builder owns the ocean, so it also sets how it looks. LeafyGrass keeps blades of grass off the paths.
-local WATER = { WaterColor = Color3.fromRGB(12, 96, 110), WaterTransparency = 0.7, WaterReflectance = 0.6, WaterWaveSize = 0.12 }
+local WATER: { [string]: Color3 | number } = { WaterColor = Color3.fromRGB(12, 96, 110), WaterTransparency = 0.7, WaterReflectance = 0.6, WaterWaveSize = 0.12 }
 
 local terrain = workspace.Terrain
 
@@ -87,10 +87,12 @@ end
 
 local function writeStrip(x0: number, x1: number, slots: { [string]: number })
 	local nx, ny, nz = (x1 - x0) / CELL, (REGION.y1 - REGION.y0) / CELL, (REGION.z1 - REGION.z0) / CELL
-	local material, solid, liquid = table.create(nx), table.create(nx), table.create(nx)
+	type Column = { { number } }
+	type Strip = { Column }
+	local material, solid, liquid = table.create(nx) :: Strip, table.create(nx) :: Strip, table.create(nx) :: Strip
 	for i = 1, nx do
 		local x = x0 + (i - 0.5) * CELL
-		local mi, si, li = table.create(ny), table.create(ny), table.create(ny)
+		local mi, si, li = table.create(ny) :: Column, table.create(ny) :: Column, table.create(ny) :: Column
 		for j = 1, ny do
 			mi[j], si[j], li[j] = table.create(nz, 0), table.create(nz, 0), table.create(nz, 0)
 		end
@@ -151,7 +153,7 @@ end
 function Ground.buildGuards(root: Instance)
 	local model = Kit.model(root, "CoastGuards")
 	local open = Land.OPEN_COAST
-	local line = {}
+	local line: { Vector3 } = {}
 	local span = Shape.curve(Land.COAST, true, 3)
 	for i = (open.first - 1) * 3 + 1, (open.last - 1) * 3 + 1 do
 		local a, b = span[i - 1], span[i + 1]
