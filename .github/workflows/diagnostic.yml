@@ -1,0 +1,18 @@
+﻿name: Runner diagnostic
+
+on:
+  push:
+    branches: [ci-diagnostic]
+
+permissions: {}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - run: echo "Runner working"
