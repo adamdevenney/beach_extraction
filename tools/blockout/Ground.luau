@@ -31,7 +31,8 @@ local MATERIALS: { { any } } = {
 }
 
 -- The builder owns the ocean, so it also sets how it looks. LeafyGrass keeps blades of grass off the paths.
-local WATER: { [string]: Color3 | number } = { WaterColor = Color3.fromRGB(12, 96, 110), WaterTransparency = 0.7, WaterReflectance = 0.6, WaterWaveSize = 0.12 }
+local WATER: { [string]: Color3 | number } =
+	{ WaterColor = Color3.fromRGB(12, 96, 110), WaterTransparency = 0.7, WaterReflectance = 0.6, WaterWaveSize = 0.12 }
 
 local terrain = workspace.Terrain
 
@@ -47,7 +48,10 @@ local function prepareSlots(): { [string]: number }
 	for i, m in MATERIALS do
 		local slot = FIRST_SLOT + i - 1
 		local found = terrain:GetMaterialSlot(slot)
-		assert(found == nil or terrain:GetAttribute(SLOTS_OWNED), `[ResortBlockout] terrain slot {slot} is already used by another material`)
+		assert(
+			found == nil or terrain:GetAttribute(SLOTS_OWNED),
+			`[ResortBlockout] terrain slot {slot} is already used by another material`
+		)
 		terrain:SetMaterialSlot(slot, m[2], "", m[3])
 		slots[m[1]] = slot
 	end
@@ -172,7 +176,13 @@ function Ground.buildGuards(root: Instance)
 		local a, b = line[i], line[i + 1]
 		local mid = (a + b) / 2
 		local y = math.max(Shape.height(a.X, a.Z), Shape.height(b.X, b.Z), Shape.height(mid.X, mid.Z))
-		Kit.block(model, `Guard{i}`, Vector3.new(1.5, y + 54, (b - a).Magnitude + 1.5), CFrame.lookAt(mid, b) + Vector3.new(0, (y + 26) / 2 - 1, 0), Kit.S.Guard)
+		Kit.block(
+			model,
+			`Guard{i}`,
+			Vector3.new(1.5, y + 54, (b - a).Magnitude + 1.5),
+			CFrame.lookAt(mid, b) + Vector3.new(0, (y + 26) / 2 - 1, 0),
+			Kit.S.Guard
+		)
 	end
 end
 

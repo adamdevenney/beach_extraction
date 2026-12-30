@@ -16,10 +16,18 @@ local LOW = Metrics.LOW_COVER
 local Promenade = {}
 
 type Shop = {
-	name: string, x: number, z: number, deg: number, w: number, d: number, h: number,
+	name: string,
+	x: number,
+	z: number,
+	deg: number,
+	w: number,
+	d: number,
+	h: number,
 	bays: number, -- arched openings on the street
 	upper: number?, -- width of a set-back upper storey
-	tile: boolean?, awning: Color3?, back: number, -- rear door position
+	tile: boolean?,
+	awning: Color3?,
+	back: number, -- rear door position
 }
 
 local SHOPS: { Shop } = {
@@ -42,17 +50,35 @@ local function buildShop(parent: Instance, s: Shop, rng: Random)
 		table.insert(front, { mid - wide / 2, mid + wide / 2, 9.5 })
 	end
 	Build.room(m, "Shop", {
-		x0 = x0, z0 = z0, x1 = x1, z1 = z1, y = 0.2, h = s.h, south = front,
-		north = { { s.back - 2.5, s.back + 2.5, DOOR } }, roof = if s.tile then "tile" else "flat", wall = if s.upper then S.Wall else S.WallShade,
+		x0 = x0,
+		z0 = z0,
+		x1 = x1,
+		z1 = z1,
+		y = 0.2,
+		h = s.h,
+		south = front,
+		north = { { s.back - 2.5, s.back + 2.5, DOOR } },
+		roof = if s.tile then "tile" else "flat",
+		wall = if s.upper then S.Wall else S.WallShade,
 	})
 	if s.upper then
 		local u = s.upper / 2
-		Build.room(m, "Upper", { x0 = -u, z0 = z0 + 4, x1 = u, z1 = z1, y = s.h + 1.4, h = 9, depth = 0.2, south = { { -4, 4, 8 } }, roof = "tile" })
+		Build.room(
+			m,
+			"Upper",
+			{ x0 = -u, z0 = z0 + 4, x1 = u, z1 = z1, y = s.h + 1.4, h = 9, depth = 0.2, south = { { -4, 4, 8 } }, roof = "tile" }
+		)
 		Kit.box(m, "UpperRail", x0, s.h + 1.4, z0 - 0.6, x1, s.h + 1.4 + LOW, z0 + 0.4, S.Wall)
 	end
 	if s.awning then
 		local cf = CFrame.new(0, 9.4, z0 - 2) * CFrame.Angles(math.rad(-22), 0, 0)
-		Kit.block(m, "Awning", Vector3.new(s.w - 3, 0.3, 4.6), cf, { color = s.awning, material = Enum.Material.Fabric, collide = false, query = false, overlap = true })
+		Kit.block(
+			m,
+			"Awning",
+			Vector3.new(s.w - 3, 0.3, 4.6),
+			cf,
+			{ color = s.awning, material = Enum.Material.Fabric, collide = false, query = false, overlap = true }
+		)
 	end
 	-- Counter and shelving: cover inside, offset so the front and rear doors do not line up.
 	local side = if s.back > 0 then -1 else 1

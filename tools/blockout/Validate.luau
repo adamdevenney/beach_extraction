@@ -95,7 +95,10 @@ local function checkSpawn(r: Report, spawnAt: PVInstance, yacht: PVInstance?)
 			params.FilterDescendantsInstances = ignore
 			hit = workspace:Raycast(eye, target - eye, params)
 		end
-		table.insert(if hit then r.issues else r.passed, `yacht sightline from spawn camera: {if hit then "blocked by " .. hit.Instance:GetFullName() else "clear"}`)
+		table.insert(
+			if hit then r.issues else r.passed,
+			`yacht sightline from spawn camera: {if hit then "blocked by " .. hit.Instance:GetFullName() else "clear"}`
+		)
 	end
 end
 
@@ -119,7 +122,10 @@ local function checkSuitcases(r: Report)
 				best = math.min(best, (hit.Position + Vector3.new(0, HRP_HEIGHT, 0) - pivot).Magnitude)
 			end
 		end
-		table.insert(if best <= SUITCASE_REACH - 2 then r.passed else r.issues, `suitcase {id}: nearest stand point {string.format("%.1f", best)} studs (server max {SUITCASE_REACH})`)
+		table.insert(
+			if best <= SUITCASE_REACH - 2 then r.passed else r.issues,
+			`suitcase {id}: nearest stand point {string.format("%.1f", best)} studs (server max {SUITCASE_REACH})`
+		)
 	end
 	for id, count in seen do
 		if count > 1 then
@@ -141,7 +147,10 @@ local function checkExtract(r: Report, pier: PVInstance)
 			end
 		end
 	end
-	table.insert(if reachable >= total / 3 then r.passed else r.issues, `extract Pier3: {reachable}/{total} sample points inside the {EXTRACT_RADIUS}-stud radius stand on solid deck`)
+	table.insert(
+		if reachable >= total / 3 then r.passed else r.issues,
+		`extract Pier3: {reachable}/{total} sample points inside the {EXTRACT_RADIUS}-stud radius stand on solid deck`
+	)
 end
 
 -- Walks a waypoint route: floor continuity, step heights and headroom for a 2x4.2x2 character box.
@@ -181,7 +190,8 @@ local function walkRoute(r: Report, name: string, points: { { number } })
 	end
 	r.routes[name] = length
 	local seconds = length / Metrics.WALK_SPEED
-	local summary = `route {name}: {math.floor(length)} studs, {string.format("%.1f", seconds)}s at {Metrics.WALK_SPEED} studs/s, {jumps} jump-up steps{lastJump}`
+	local summary =
+		`route {name}: {math.floor(length)} studs, {string.format("%.1f", seconds)}s at {Metrics.WALK_SPEED} studs/s, {jumps} jump-up steps{lastJump}`
 	local list = {}
 	for p in problems do
 		table.insert(list, p)
@@ -204,8 +214,14 @@ local function checkOverlaps(r: Report, roots: { Instance })
 	local boxes: { { part: BasePart, lo: Vector3, hi: Vector3 } } = {}
 	for _, root in roots do
 		for _, d in root:GetDescendants() do
-			if d:IsA("Part") and d.Shape == Enum.PartType.Block and d.CanCollide and d.Transparency < 1
-				and d:GetAttribute("AllowOverlap") ~= true and axisAligned(d) then
+			if
+				d:IsA("Part")
+				and d.Shape == Enum.PartType.Block
+				and d.CanCollide
+				and d.Transparency < 1
+				and d:GetAttribute("AllowOverlap") ~= true
+				and axisAligned(d)
+			then
 				local half = d.Size / 2
 				table.insert(boxes, { part = d, lo = d.Position - half, hi = d.Position + half })
 			end
@@ -217,8 +233,14 @@ local function checkOverlaps(r: Report, roots: { Instance })
 		local a = boxes[i]
 		for j = i + 1, #boxes do
 			local b = boxes[j]
-			if a.lo.X < b.hi.X - eps and b.lo.X < a.hi.X - eps and a.lo.Y < b.hi.Y - eps and b.lo.Y < a.hi.Y - eps
-				and a.lo.Z < b.hi.Z - eps and b.lo.Z < a.hi.Z - eps then
+			if
+				a.lo.X < b.hi.X - eps
+				and b.lo.X < a.hi.X - eps
+				and a.lo.Y < b.hi.Y - eps
+				and b.lo.Y < a.hi.Y - eps
+				and a.lo.Z < b.hi.Z - eps
+				and b.lo.Z < a.hi.Z - eps
+			then
 				table.insert(hits, `{a.part:GetFullName()} x {b.part:GetFullName()}`)
 			end
 		end

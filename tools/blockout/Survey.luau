@@ -11,9 +11,19 @@ local Shape = require(script.Parent.Shape)
 local Survey = {}
 
 local PLACES: { { any } } = {
-	{ "BeachSpawn", -250, 30 }, { "ShoppingStreetWest", -309, -124 }, { "ArcadeVilla", -196, -232 }, { "TowerVilla", -284, -264 },
-	{ "CourtVilla", -210, -302 }, { "RoofVilla", -96, -362 }, { "CliffLookout", -4, -426 }, { "UpperTerrace", 40, -258 },
-	{ "Courtyard", -45, -165 }, { "StaffQuarters", 116, -150 }, { "Spa", 190, -300 }, { "Cove", 160, -350 }, { "HotelRoof", 65, -57 },
+	{ "BeachSpawn", -250, 30 },
+	{ "ShoppingStreetWest", -309, -124 },
+	{ "ArcadeVilla", -196, -232 },
+	{ "TowerVilla", -284, -264 },
+	{ "CourtVilla", -210, -302 },
+	{ "RoofVilla", -96, -362 },
+	{ "CliffLookout", -4, -426 },
+	{ "UpperTerrace", 40, -258 },
+	{ "Courtyard", -45, -165 },
+	{ "StaffQuarters", 116, -150 },
+	{ "Spa", 190, -300 },
+	{ "Cove", 160, -350 },
+	{ "HotelRoof", 65, -57 },
 }
 
 -- Standing point on the highest walkable surface, ignoring plants and guards.

@@ -194,7 +194,9 @@ function ExtractView.build(gui: ScreenGui, notify: (string) -> ()): Extracts
 			if not config then
 				continue
 			elseif row then
-				local message = if row.view.status ~= view.status then news(view, config, row.view.status, workspace:GetServerTimeNow()) else nil
+				local message = if row.view.status ~= view.status
+					then news(view, config, row.view.status, workspace:GetServerTimeNow())
+					else nil
 				if message and shown then
 					notify(message)
 				end

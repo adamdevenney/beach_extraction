@@ -44,9 +44,12 @@ function ResultsView.describe(summary: Types.RaidSummary): (string, string)
 	end
 	local lines = { `{summary.cause or "Boarded"} after {summary.survivedSeconds}s` }
 	if extracted then
-		table.insert(lines, if #items.banked > 0
-			then `Saved to your stash: {itemNames(items.banked)}`
-			else "No finds this time, so nothing was added to your stash. The recovery kit was only on loan.")
+		table.insert(
+			lines,
+			if #items.banked > 0
+				then `Saved to your stash: {itemNames(items.banked)}`
+				else "No finds this time, so nothing was added to your stash. The recovery kit was only on loan."
+		)
 		if #items.kept > 0 then
 			table.insert(lines, `Equipment kept: {itemNames(items.kept)}`)
 		end
@@ -70,7 +73,9 @@ function ResultsView.lastRaid(raid: Types.LastRaid?): string
 	elseif not raid.saved then
 		return "Last raid not saved yet. Still trying…"
 	elseif raid.outcome == "Extracted" then
-		return if raid.banked > 0 then `Last raid: {finds(raid.banked)} saved to your stash` else "Last raid: extracted with no finds to save"
+		return if raid.banked > 0
+			then `Last raid: {finds(raid.banked)} saved to your stash`
+			else "Last raid: extracted with no finds to save"
 	end
 	return if raid.kept > 0 then "Last raid: your insured item was saved" else "Last raid: nothing was kept"
 end

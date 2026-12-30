@@ -11,10 +11,19 @@ local Build = {}
 
 export type Openings = { { number } } -- { from, to, top above the floor }
 export type Room = {
-	x0: number, z0: number, x1: number, z1: number, y: number, h: number,
-	north: Openings?, south: Openings?, east: Openings?, west: Openings?,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	y: number,
+	h: number,
+	north: Openings?,
+	south: Openings?,
+	east: Openings?,
+	west: Openings?,
 	roof: string?, -- "flat" (default), "tile" or "none"
-	wall: Kit.Style?, floor: Kit.Style?,
+	wall: Kit.Style?,
+	floor: Kit.Style?,
 	depth: number?, -- how far the foundation reaches below the floor
 }
 
@@ -35,7 +44,9 @@ end
 function Build.wedge(parent: Instance, name: string, size: Vector3, cf: CFrame, s: Kit.Style): BasePart
 	local block = Kit.block(parent, name, size, cf, s)
 	local p = Instance.new("WedgePart")
-	for _, prop in { "Name", "Anchored", "CanTouch", "CanCollide", "CanQuery", "Color", "Material", "Transparency", "CastShadow", "Size", "CFrame" } do
+	for _, prop in
+		{ "Name", "Anchored", "CanTouch", "CanCollide", "CanQuery", "Color", "Material", "Transparency", "CastShadow", "Size", "CFrame" }
+	do
 		(p :: any)[prop] = (block :: any)[prop]
 	end
 	p:SetAttribute("AllowOverlap", true)
@@ -45,7 +56,17 @@ function Build.wedge(parent: Instance, name: string, size: Vector3, cf: CFrame, 
 end
 
 -- Rounds the top corners of an opening from a to b along `axis`, in a wall between f0 and f1. Decor only.
-function Build.arch(parent: Instance, axis: "x" | "z", f0: number, f1: number, a: number, b: number, top: number, reach: number, s: Kit.Style)
+function Build.arch(
+	parent: Instance,
+	axis: "x" | "z",
+	f0: number,
+	f1: number,
+	a: number,
+	b: number,
+	top: number,
+	reach: number,
+	s: Kit.Style
+)
 	local style = decor(s)
 	local r = math.min((b - a) / 2, reach)
 	local along = if axis == "x" then Vector3.xAxis else Vector3.zAxis
@@ -139,7 +160,20 @@ end
 Build.polar = polar
 
 -- Curved stair around a centre. Angles are in degrees from +X towards +Z.
-function Build.arcSteps(parent: Instance, name: string, cx: number, cz: number, r0: number, r1: number, a0: number, a1: number, count: number, y0: number, rise: number, s: Kit.Style)
+function Build.arcSteps(
+	parent: Instance,
+	name: string,
+	cx: number,
+	cz: number,
+	r0: number,
+	r1: number,
+	a0: number,
+	a1: number,
+	count: number,
+	y0: number,
+	rise: number,
+	s: Kit.Style
+)
 	local model = Kit.model(parent, name)
 	local style = table.clone(s)
 	style.overlap = true
@@ -147,18 +181,43 @@ function Build.arcSteps(parent: Instance, name: string, cx: number, cz: number, 
 	local width = math.rad(math.abs(each)) * r1 + 0.3
 	for i = 1, count do
 		local h = i * rise + 1.5
-		Kit.block(model, `Step{i}`, Vector3.new(r1 - r0, h, width), polar(cx, cz, (r0 + r1) / 2, a0 + each * (i - 0.5)) + Vector3.new(0, y0 - 1.5 + h / 2, 0), style)
+		Kit.block(
+			model,
+			`Step{i}`,
+			Vector3.new(r1 - r0, h, width),
+			polar(cx, cz, (r0 + r1) / 2, a0 + each * (i - 0.5)) + Vector3.new(0, y0 - 1.5 + h / 2, 0),
+			style
+		)
 	end
 end
 
-function Build.arcWall(parent: Instance, name: string, cx: number, cz: number, radius: number, thick: number, a0: number, a1: number, count: number, y0: number, y1: number, s: Kit.Style): Model
+function Build.arcWall(
+	parent: Instance,
+	name: string,
+	cx: number,
+	cz: number,
+	radius: number,
+	thick: number,
+	a0: number,
+	a1: number,
+	count: number,
+	y0: number,
+	y1: number,
+	s: Kit.Style
+): Model
 	local model = Kit.model(parent, name)
 	local style = table.clone(s)
 	style.overlap = true
 	local each = (a1 - a0) / count
 	local chord = 2 * (radius + thick / 2) * math.sin(math.rad(math.abs(each)) / 2) + 0.1
 	for i = 1, count do
-		Kit.block(model, `Piece{i}`, Vector3.new(thick, y1 - y0, chord), polar(cx, cz, radius, a0 + each * (i - 0.5)) + Vector3.new(0, (y0 + y1) / 2, 0), style)
+		Kit.block(
+			model,
+			`Piece{i}`,
+			Vector3.new(thick, y1 - y0, chord),
+			polar(cx, cz, radius, a0 + each * (i - 0.5)) + Vector3.new(0, (y0 + y1) / 2, 0),
+			style
+		)
 	end
 	return model
 end
@@ -167,7 +226,17 @@ end
 function Build.site(ctx: Kit.Ctx, kind: string, name: string, x: number, y: number, z: number)
 	local found = ctx.root:FindFirstChild("FutureSites")
 	local folder: Instance = if found then found else Kit.model(ctx.root, "FutureSites")
-	local p = Kit.box(folder, name, x - 1, y, z - 1, x + 1, y + 1, z + 1, { color = Metrics.Color.Petrol, collide = false, query = false, transparency = 1, shadow = false, overlap = true })
+	local p = Kit.box(
+		folder,
+		name,
+		x - 1,
+		y,
+		z - 1,
+		x + 1,
+		y + 1,
+		z + 1,
+		{ color = Metrics.Color.Petrol, collide = false, query = false, transparency = 1, shadow = false, overlap = true }
+	)
 	p:SetAttribute("FutureSite", kind)
 end
 

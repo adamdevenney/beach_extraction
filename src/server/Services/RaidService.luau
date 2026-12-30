@@ -29,7 +29,6 @@ local RaidService = {}
 local states = RaidStates.byPlayer
 local push = RaidStates.push
 
-
 local broadcastQueued = false
 
 -- Tells everyone on the yacht whether they can deploy. Several changes in one step send one message.

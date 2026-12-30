@@ -37,8 +37,30 @@ local BUILDERS: { [string]: (Model, Random) -> () } = {}
 
 -- Three arches onto the pool, and a lower tiled bedroom wing.
 function BUILDERS.Arcade(m, rng)
-	Build.room(m, "Salon", { x0 = -20, z0 = 0, x1 = 8, z1 = 18, y = 0.3, h = 13, depth = 4, south = { { -18, -10, 10 }, { -9, -1, 10 }, { 0, 7, 10 } }, north = { { -8, -3, DOOR } }, east = { { 8, 13, DOOR } } })
-	Build.room(m, "Bedroom", { x0 = 8, z0 = 4, x1 = 25, z1 = 18, y = 0.3, h = 9.5, depth = 4, south = { { 12, 21, 8.5 } }, west = { { 8, 13, DOOR } }, roof = "tile" })
+	Build.room(m, "Salon", {
+		x0 = -20,
+		z0 = 0,
+		x1 = 8,
+		z1 = 18,
+		y = 0.3,
+		h = 13,
+		depth = 4,
+		south = { { -18, -10, 10 }, { -9, -1, 10 }, { 0, 7, 10 } },
+		north = { { -8, -3, DOOR } },
+		east = { { 8, 13, DOOR } },
+	})
+	Build.room(m, "Bedroom", {
+		x0 = 8,
+		z0 = 4,
+		x1 = 25,
+		z1 = 18,
+		y = 0.3,
+		h = 9.5,
+		depth = 4,
+		south = { { 12, 21, 8.5 } },
+		west = { { 8, 13, DOOR } },
+		roof = "tile",
+	})
 	Build.pergola(m, "Pergola", 13, -16, 24, -2, 0, 9)
 	Kit.box(m, "Island", -14, 0.3, 11, -5, LOW, 13.5, S.Limestone)
 	Kit.box(m, "Bed", 15, 0.3, 11, 22, 2.6, 16.5, S.Canvas)
@@ -48,8 +70,30 @@ end
 
 -- Two storeys beside a round tower. An outside stair at the back reaches the upper room.
 function BUILDERS.Tower(m, rng)
-	Build.room(m, "Lower", { x0 = -20, z0 = 0, x1 = 6, z1 = 16, y = 0.3, h = 11, depth = 4, south = { { -17, -8, 10 }, { -5, 3, 10 } }, north = { { 0, 5, DOOR } }, west = { { 5, 10, DOOR } } })
-	Build.room(m, "Upper", { x0 = -20, z0 = 4, x1 = -2, z1 = 16, y = 12.5, h = 10, depth = 0.4, south = { { -16, -7, 9 } }, north = { { -19, -14, DOOR } }, roof = "tile" })
+	Build.room(m, "Lower", {
+		x0 = -20,
+		z0 = 0,
+		x1 = 6,
+		z1 = 16,
+		y = 0.3,
+		h = 11,
+		depth = 4,
+		south = { { -17, -8, 10 }, { -5, 3, 10 } },
+		north = { { 0, 5, DOOR } },
+		west = { { 5, 10, DOOR } },
+	})
+	Build.room(m, "Upper", {
+		x0 = -20,
+		z0 = 4,
+		x1 = -2,
+		z1 = 16,
+		y = 12.5,
+		h = 10,
+		depth = 0.4,
+		south = { { -16, -7, 9 } },
+		north = { { -19, -14, DOOR } },
+		roof = "tile",
+	})
 	Build.ramp(m, "BackStair", Vector3.new(6, 0, 18.5), Vector3.new(-13, 12.5, 18.5), 4, 3, S.Limestone)
 	Kit.box(m, "StairLanding", -20, 11.5, 16, -13, 12.5, 20.5, S.Limestone)
 	Kit.box(m, "BalconyRail", -20.8, 12.5, -0.8, 6, 15.5, 0, S.Wall)
@@ -63,9 +107,36 @@ end
 
 -- Three wings wrapped around the pool court.
 function BUILDERS.Court(m, rng)
-	Build.room(m, "Hall", { x0 = -12, z0 = 5, x1 = 13, z1 = 18, y = 0.3, h = 14, depth = 4, south = { { -8, 0, 10 }, { 2, 10, 10 } }, north = { { -3, 4, 10 } }, west = { { 9, 14, DOOR } }, east = { { 9, 14, DOOR } } })
-	Build.room(m, "WestWing", { x0 = -26, z0 = -18, x1 = -12, z1 = 18, y = 0.3, h = 9.5, depth = 4, east = { { -10, -2, 8.5 }, { 9, 14, DOOR } }, south = { { -21, -17, DOOR } }, roof = "tile" })
-	Build.room(m, "EastWing", { x0 = 13, z0 = -3, x1 = 26, z1 = 18, y = 0.3, h = 9.5, depth = 4, west = { { 9, 14, DOOR } }, south = { { 16, 23, 8.5 } } })
+	Build.room(m, "Hall", {
+		x0 = -12,
+		z0 = 5,
+		x1 = 13,
+		z1 = 18,
+		y = 0.3,
+		h = 14,
+		depth = 4,
+		south = { { -8, 0, 10 }, { 2, 10, 10 } },
+		north = { { -3, 4, 10 } },
+		west = { { 9, 14, DOOR } },
+		east = { { 9, 14, DOOR } },
+	})
+	Build.room(m, "WestWing", {
+		x0 = -26,
+		z0 = -18,
+		x1 = -12,
+		z1 = 18,
+		y = 0.3,
+		h = 9.5,
+		depth = 4,
+		east = { { -10, -2, 8.5 }, { 9, 14, DOOR } },
+		south = { { -21, -17, DOOR } },
+		roof = "tile",
+	})
+	Build.room(
+		m,
+		"EastWing",
+		{ x0 = 13, z0 = -3, x1 = 26, z1 = 18, y = 0.3, h = 9.5, depth = 4, west = { { 9, 14, DOOR } }, south = { { 16, 23, 8.5 } } }
+	)
 	Kit.box(m, "DiningTable", -5, 0.3, 11, 6, 3, 14, S.Timber)
 	Kit.box(m, "Wardrobe", -24.7, 0.3, 2, -21.7, 8, 8, S.Timber)
 	Kit.box(m, "WestBed", -24, 0.3, -9, -18, 2.6, -3, S.Canvas)
@@ -75,7 +146,18 @@ end
 
 -- Long and low, with a roof terrace reached from beside the pool.
 function BUILDERS.Roof(m, rng)
-	Build.room(m, "Gallery", { x0 = -25, z0 = 1, x1 = 18, z1 = 16, y = 0.3, h = 11, depth = 4, south = { { -22, -13, 10 }, { -10, -1, 10 }, { 3, 12, 10 } }, north = { { -5, 2, 10 } }, west = { { 6, 11, DOOR } } })
+	Build.room(m, "Gallery", {
+		x0 = -25,
+		z0 = 1,
+		x1 = 18,
+		z1 = 16,
+		y = 0.3,
+		h = 11,
+		depth = 4,
+		south = { { -22, -13, 10 }, { -10, -1, 10 }, { 3, 12, 10 } },
+		north = { { -5, 2, 10 } },
+		west = { { 6, 11, DOOR } },
+	})
 	Kit.wall(m, "Divider", "z", 0, 1.2, 2.2, 14.8, 0.3, 11.3, { { 9, 14, DOOR } }, S.WallShade)
 	Build.ramp(m, "RoofStair", Vector3.new(22.5, 0, -14), Vector3.new(22.5, 12.5, 8), 5, 3, S.Limestone)
 	Kit.box(m, "RoofLanding", 18, 11.5, 8, 25, 12.5, 15, S.Limestone)

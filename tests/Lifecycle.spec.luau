@@ -200,14 +200,16 @@ return {
 		check(store, {}, `the disconnect settled as a death, so {knife} is lost`)
 	end,
 	["shutdown gives equipment back in every event order"] = function()
-		for _, events in {
-			{ "character", "leave", "close" },
-			{ "character", "close", "leave" },
-			{ "leave", "character", "close" },
-			{ "leave", "close" },
-			{ "close", "character", "leave" },
-			{ "close", "leave", "character" },
-		} do
+		for _, events in
+			{
+				{ "character", "leave", "close" },
+				{ "character", "close", "leave" },
+				{ "leave", "character", "close" },
+				{ "leave", "close" },
+				{ "close", "character", "leave" },
+				{ "close", "leave", "character" },
+			}
+		do
 			assert(depart(events, Enum.CloseReason.DeveloperUpdate), `lost equipment: {table.concat(events, ", ")}`)
 		end
 	end,

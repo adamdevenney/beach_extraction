@@ -50,13 +50,27 @@ local function buildRadio(model: Instance, name: string, x: number, y: number, z
 	local decor: Kit.Style = { color = C.Petrol, collide = false, query = false, overlap = true }
 	local pale: Kit.Style = { color = C.Ivory, collide = false, query = false, overlap = true }
 	Kit.box(model, "RadioPost", x - 0.3, y, z - 0.3, x + 0.3, y + 3, z + 0.3, POST)
-	local radio = Kit.box(model, "Radio", x - 0.9, y + 3, z - 0.6, x + 0.9, y + 4.6, z + 0.6, { color = C.Coral, collide = false, query = false })
+	local radio =
+		Kit.box(model, "Radio", x - 0.9, y + 3, z - 0.6, x + 0.9, y + 4.6, z + 0.6, { color = C.Coral, collide = false, query = false })
 	Kit.box(model, "RadioDial", x - 0.7, y + 3.9, z - 0.68, x + 0.2, y + 4.4, z - 0.6, pale)
 	Kit.box(model, "RadioSpeaker", x - 0.7, y + 3.2, z - 0.68, x + 0.2, y + 3.75, z - 0.6, decor)
 	Kit.box(model, "RadioHandset", x + 0.4, y + 3.2, z - 0.8, x + 0.7, y + 4.4, z - 0.6, decor)
 	Kit.cyl(model, "RadioAerial", x - 0.6, y + 4.6, z + 0.3, 0.06, y + 8.6, POST)
 	Kit.cyl(model, "RadioSignPost", x + 0.5, y + 4.6, z + 0.3, 0.12, y + 6.4, POST)
-	local sign = Kit.sign(model, "RadioSign", x - 1.7, y + 6.4, z - 0.1, x + 1.7, y + 7.8, z + 0.1, Enum.NormalId.Front, "BOAT RADIO", C.Petrol, C.Ivory)
+	local sign = Kit.sign(
+		model,
+		"RadioSign",
+		x - 1.7,
+		y + 6.4,
+		z - 0.1,
+		x + 1.7,
+		y + 7.8,
+		z + 0.1,
+		Enum.NormalId.Front,
+		"BOAT RADIO",
+		C.Petrol,
+		C.Ivory
+	)
 	sign.CFrame *= CFrame.Angles(0, math.rad(-45), 0)
 	local back = (sign:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui):Clone()
 	back.Face = Enum.NormalId.Back
@@ -86,7 +100,20 @@ local function buildSite(extracts: Instance, s: Site)
 	local y = ground(px, s.y, pz)
 	Kit.cyl(model, "LampPost", px, y - 0.5, pz, 0.25, y + 9, POST)
 	Kit.box(model, "Beacon", px - 0.8, y + 9, pz - 0.8, px + 0.8, y + 10.6, pz + 0.8, LAMP)
-	local board = Kit.sign(model, "StatusBoard", px - 3, y + 5, pz - 0.35, px + 3, y + 8, pz - 0.15, Enum.NormalId.Front, "OUT OF SERVICE", C.Petrol, C.Ivory)
+	local board = Kit.sign(
+		model,
+		"StatusBoard",
+		px - 3,
+		y + 5,
+		pz - 0.35,
+		px + 3,
+		y + 8,
+		pz - 0.15,
+		Enum.NormalId.Front,
+		"OUT OF SERVICE",
+		C.Petrol,
+		C.Ivory
+	)
 	local back = (board:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui):Clone()
 	back.Face = Enum.NormalId.Back
 	back.Parent = board
@@ -136,12 +163,18 @@ function Extraction.validate(walkable: (Vector3, Vector3) -> boolean): ({ string
 				local x, z = center.X + math.cos(math.rad(angle)) * ring * radius, center.Z + math.sin(math.rad(angle)) * ring * radius
 				local y = ground(x, center.Y, z)
 				total += 1
-				if math.abs(y - center.Y) < 3 and #workspace:GetPartBoundsInBox(CFrame.new(x, y + STAND, z), Vector3.new(2, 4, 2), overlap) == 0 then
+				if
+					math.abs(y - center.Y) < 3
+					and #workspace:GetPartBoundsInBox(CFrame.new(x, y + STAND, z), Vector3.new(2, 4, 2), overlap) == 0
+				then
 					standable += 1
 				end
 			end
 		end
-		table.insert(if standable >= total * 0.5 then passed else issues, `extraction {name}: standing room at {standable}/{total} points of its zone`)
+		table.insert(
+			if standable >= total * 0.5 then passed else issues,
+			`extraction {name}: standing room at {standable}/{total} points of its zone`
+		)
 		if not walkable(beach, center + up) then
 			table.insert(issues, `extraction {name} cannot be reached from the beach`)
 		end

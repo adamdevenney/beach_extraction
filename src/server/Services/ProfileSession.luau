@@ -104,7 +104,9 @@ function ProfileSession.open(deps: Deps, key: string, id: string): (Session?, st
 		confirmed = ProfileSchema.encode(profile),
 		busy = false,
 		waiting = {},
-	}, nil, false
+	},
+		nil,
+		false
 end
 
 local function snapshot(profile: Profile.Profile): (any, string?)

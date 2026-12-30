@@ -16,18 +16,29 @@ local Tunnels = {}
 
 -- Walls sit outside the walkable box given in Land.VOIDS.
 local WALLS = {
-	{ "WestS", -104, -262 - T, -20, -262 }, { "WestN", -104, -252, -20 - T, -252 + T },
-	{ "HubW", -20 - T, -252, -20, -238 }, { "HubS", -20, -262 - T, 4 + T, -262 },
-	{ "HubES", 4, -262, 4 + T, -250 }, { "HubEN", 4, -240, 4 + T, -238 },
-	{ "EastS", 4 + T, -250 - T, 80 + T, -250 }, { "EastN", 4 + T, -240, 70, -240 + T },
-	{ "RampE", 80, -250, 80 + T, -213 }, { "RampW", 70 - T, -240 + T, 70, -213 },
+	{ "WestS", -104, -262 - T, -20, -262 },
+	{ "WestN", -104, -252, -20 - T, -252 + T },
+	{ "HubW", -20 - T, -252, -20, -238 },
+	{ "HubS", -20, -262 - T, 4 + T, -262 },
+	{ "HubES", 4, -262, 4 + T, -250 },
+	{ "HubEN", 4, -240, 4 + T, -238 },
+	{ "EastS", 4 + T, -250 - T, 80 + T, -250 },
+	{ "EastN", 4 + T, -240, 70, -240 + T },
+	{ "RampE", 80, -250, 80 + T, -213 },
+	{ "RampW", 70 - T, -240 + T, 70, -213 },
 }
 local FLOORS = {
-	{ "West", -106, -262, -20, -252 }, { "Hub", -20, -262, 4, -236 }, { "East", 4, -250, 80, -240 }, { "Ramp", 70, -240, 80, -210 },
+	{ "West", -106, -262, -20, -252 },
+	{ "Hub", -20, -262, 4, -236 },
+	{ "East", 4, -250, 80, -240 },
+	{ "Ramp", 70, -240, 80, -210 },
 }
 -- Roofs reach past the walls to cover the ground cut away beside them.
 local ROOFS = {
-	{ "West", -106, -267, -25, -247 }, { "Hub", -25, -267, 9, -238 }, { "East", 9, -255, 85, -235 }, { "Ramp", 65, -235, 85, -211 },
+	{ "West", -106, -267, -25, -247 },
+	{ "Hub", -25, -267, 9, -238 },
+	{ "East", 9, -255, 85, -235 },
+	{ "Ramp", 65, -235, 85, -211 },
 }
 
 function Tunnels.build(ctx: Kit.Ctx)
@@ -59,7 +70,17 @@ function Tunnels.build(ctx: Kit.Ctx)
 	Props.crate(model, "CrateStack", 30, -250, 36, -246.5, 0, Metrics.LOW_COVER, nil)
 	Props.crate(model, "Generator", 54, -243.5, 61, -240, 0, 5, C.Concrete)
 	for i, p in { { -90, -257 }, { -58, -257 }, { -8, -248 }, { 20, -245 }, { 46, -245 }, { 75, -232 } } do
-		local lamp = Kit.box(model, `Lamp{i}`, p[1] - 1, 9.6, p[2] - 1, p[1] + 1, 10, p[2] + 1, { color = C.Ivory, collide = false, query = false, shadow = false, overlap = true })
+		local lamp = Kit.box(
+			model,
+			`Lamp{i}`,
+			p[1] - 1,
+			9.6,
+			p[2] - 1,
+			p[1] + 1,
+			10,
+			p[2] + 1,
+			{ color = C.Ivory, collide = false, query = false, shadow = false, overlap = true }
+		)
 		lamp.Material = Enum.Material.Neon
 		local light = Instance.new("PointLight")
 		light.Range, light.Brightness, light.Color, light.Shadows = 24, 1.1, Color3.fromRGB(255, 226, 180), false

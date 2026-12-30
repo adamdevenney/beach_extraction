@@ -49,7 +49,14 @@ local function buildTree(model: Model)
 	for i = 0, 7 do
 		local a = math.rad(i * 45 + rng:NextNumber(-12, 12))
 		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		limb(model, `Root{i}`, Vector3.new(X, 8, z) + dir * 2.5, Vector3.new(X, 0.6, z) + dir * rng:NextNumber(11, 14.5), rng:NextNumber(1.8, 2.8), true)
+		limb(
+			model,
+			`Root{i}`,
+			Vector3.new(X, 8, z) + dir * 2.5,
+			Vector3.new(X, 0.6, z) + dir * rng:NextNumber(11, 14.5),
+			rng:NextNumber(1.8, 2.8),
+			true
+		)
 	end
 	for i = 0, 7 do
 		local a = math.rad(i * 45 + rng:NextNumber(-14, 14))
@@ -58,8 +65,22 @@ local function buildTree(model: Model)
 		local tip = Vector3.new(X, rng:NextNumber(27, 34), z) + dir * rng:NextNumber(22, 31)
 		limb(model, `BranchLow{i}`, Vector3.new(X, 15, z) + dir * 2, elbow, 3, false)
 		limb(model, `BranchHigh{i}`, elbow, tip, 1.8, false)
-		Flora.crown(model, `Canopy{i}`, tip + Vector3.new(0, 2, 0), rng:NextNumber(26, 34), if i % 2 == 0 then S.Foliage else S.FoliageDark, rng)
-		Flora.crown(model, `CanopyInner{i}`, elbow + Vector3.new(0, 13, 0) + dir * 4, rng:NextNumber(22, 28), if i % 3 == 0 then S.FoliagePale else S.Foliage, rng)
+		Flora.crown(
+			model,
+			`Canopy{i}`,
+			tip + Vector3.new(0, 2, 0),
+			rng:NextNumber(26, 34),
+			if i % 2 == 0 then S.Foliage else S.FoliageDark,
+			rng
+		)
+		Flora.crown(
+			model,
+			`CanopyInner{i}`,
+			elbow + Vector3.new(0, 13, 0) + dir * 4,
+			rng:NextNumber(22, 28),
+			if i % 3 == 0 then S.FoliagePale else S.Foliage,
+			rng
+		)
 	end
 	Flora.crown(model, "CanopyTop", Vector3.new(X, 41, z), 36, S.FoliageDark, rng)
 end
@@ -69,7 +90,13 @@ local function buildStairs(model: Model)
 	local stairs: { [string]: { number } } = { StairWest = { 200, 232, 238 }, StairEast = { 340, 308, 302 } }
 	for name, a in stairs do
 		Build.arcSteps(model, name, X, Z, 49, 59, a[1], a[2], TERRACE + 1, -0.4, (TERRACE + 0.4) / (TERRACE + 1), S.Limestone)
-		Kit.block(model, `{name}Landing`, Vector3.new(22, TERRACE + 1, 12.5), Build.polar(X, Z, 60, a[3]) + Vector3.new(0, TERRACE / 2 - 0.5, 0), S.Limestone)
+		Kit.block(
+			model,
+			`{name}Landing`,
+			Vector3.new(22, TERRACE + 1, 12.5),
+			Build.polar(X, Z, 60, a[3]) + Vector3.new(0, TERRACE / 2 - 0.5, 0),
+			S.Limestone
+		)
 		-- Balustrade steps up with the flight on the open side.
 		local each = (a[2] - a[1]) / 4
 		for i = 1, 4 do
@@ -77,8 +104,20 @@ local function buildStairs(model: Model)
 			Build.arcWall(model, `{name}Rail{i}`, X, Z, 48.6, 0.8, a[1] + each * (i - 1), a[1] + each * i, 1, 0, top, S.Wall)
 		end
 		local out = if a[2] > a[1] then 1 else -1
-		Kit.block(model, `{name}LandingRail`, Vector3.new(0.8, 3.2, 12.5), Build.polar(X, Z, 48.9, a[3]) + Vector3.new(0, TERRACE + 1.6, 0), S.Wall)
-		Kit.block(model, `{name}LandingSide`, Vector3.new(14, 3.2, 0.8), Build.polar(X, Z, 55.5, a[3] + out * 6.4) + Vector3.new(0, TERRACE + 1.6, 0), S.Wall)
+		Kit.block(
+			model,
+			`{name}LandingRail`,
+			Vector3.new(0.8, 3.2, 12.5),
+			Build.polar(X, Z, 48.9, a[3]) + Vector3.new(0, TERRACE + 1.6, 0),
+			S.Wall
+		)
+		Kit.block(
+			model,
+			`{name}LandingSide`,
+			Vector3.new(14, 3.2, 0.8),
+			Build.polar(X, Z, 55.5, a[3] + out * 6.4) + Vector3.new(0, TERRACE + 1.6, 0),
+			S.Wall
+		)
 	end
 end
 

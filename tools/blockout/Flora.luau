@@ -32,7 +32,13 @@ end
 -- Flattened crowns in overlapping layers, wider than tall.
 local function crown(model: Model, name: string, at: Vector3, width: number, style: Kit.Style, rng: Random)
 	local size = Vector3.new(width * rng:NextNumber(0.95, 1.2), width * rng:NextNumber(0.45, 0.6), width * rng:NextNumber(0.85, 1.05))
-	Kit.blob(model, name, size, CFrame.new(at) * CFrame.Angles(rng:NextNumber(-0.18, 0.18), rng:NextNumber(0, 3), rng:NextNumber(-0.18, 0.18)), style)
+	Kit.blob(
+		model,
+		name,
+		size,
+		CFrame.new(at) * CFrame.Angles(rng:NextNumber(-0.18, 0.18), rng:NextNumber(0, 3), rng:NextNumber(-0.18, 0.18)),
+		style
+	)
 end
 Flora.crown = crown
 
@@ -44,7 +50,14 @@ function Flora.tree(parent: Instance, at: Vector3, rng: Random)
 	local top = at + Vector3.new(0, h, 0)
 	crown(model, "Crown", top + Vector3.new(0, 1.5, 0), spread, LEAVES[rng:NextInteger(1, 2)], rng)
 	for i = 1, 3 do
-		crown(model, `Bough{i}`, top + around(rng, spread * 0.5) + Vector3.new(0, rng:NextNumber(-2.5, 1.5), 0), spread * rng:NextNumber(0.6, 0.85), LEAVES[rng:NextInteger(1, 3)], rng)
+		crown(
+			model,
+			`Bough{i}`,
+			top + around(rng, spread * 0.5) + Vector3.new(0, rng:NextNumber(-2.5, 1.5), 0),
+			spread * rng:NextNumber(0.6, 0.85),
+			LEAVES[rng:NextInteger(1, 3)],
+			rng
+		)
 	end
 end
 
@@ -61,7 +74,14 @@ local function clump(parent: Instance, name: string, role: string, at: Vector3, 
 	local model = plant(parent, name, role)
 	crown(model, "Heart", at + Vector3.new(0, size * 0.3, 0), size * 1.15, styles[1], rng)
 	for i = 1, 2 do
-		crown(model, `Mass{i}`, at + around(rng, size * 0.6) + Vector3.new(0, size * 0.15, 0), size * rng:NextNumber(0.7, 0.95), styles[rng:NextInteger(1, #styles)], rng)
+		crown(
+			model,
+			`Mass{i}`,
+			at + around(rng, size * 0.6) + Vector3.new(0, size * 0.15, 0),
+			size * rng:NextNumber(0.7, 0.95),
+			styles[rng:NextInteger(1, #styles)],
+			rng
+		)
 	end
 end
 
@@ -88,13 +108,25 @@ end
 function Flora.creeper(parent: Instance, edge: CFrame, width: number, longest: number, rng: Random)
 	local flowering = rng:NextNumber() < 0.3
 	local base = rng:NextInteger(1, 3)
-	Kit.blob(parent, "Cushion", Vector3.new(width * 1.15, 1.2, 1.6), edge * CFrame.new(0, 0, 0.2), if flowering then S.Bougainvillea else SPRIGS[base])
+	Kit.blob(
+		parent,
+		"Cushion",
+		Vector3.new(width * 1.15, 1.2, 1.6),
+		edge * CFrame.new(0, 0, 0.2),
+		if flowering then S.Bougainvillea else SPRIGS[base]
+	)
 	local strands = math.max(2, math.floor(width / 1.25))
 	for i = 1, strands do
 		local drop, w = longest * rng:NextNumber(0.25, 1), rng:NextNumber(1.2, 2)
 		local x = width * ((i - 0.5) / strands - 0.5) + rng:NextNumber(-0.4, 0.4)
 		local style = if flowering and i % 2 == 0 then S.Bougainvillea else SPRIGS[(base + i) % 3 + 1]
-		Kit.block(parent, "Strand", Vector3.new(w, drop, 0.5), edge * CFrame.new(x, -drop / 2, 0.35 + i % 3 * 0.12) * CFrame.Angles(0, 0, rng:NextNumber(-0.05, 0.05)), style)
+		Kit.block(
+			parent,
+			"Strand",
+			Vector3.new(w, drop, 0.5),
+			edge * CFrame.new(x, -drop / 2, 0.35 + i % 3 * 0.12) * CFrame.Angles(0, 0, rng:NextNumber(-0.05, 0.05)),
+			style
+		)
 	end
 end
 

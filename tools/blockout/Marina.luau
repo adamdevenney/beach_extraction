@@ -52,7 +52,20 @@ local function buildPier(model: Model, p: { name: string, z0: number, z1: number
 	local exit = p.name == "Pier3"
 	local label = if exit then `{Metrics.BOAT} PIER 3` else `PIER {index}`
 	Kit.cyl(pier, "SignPost", QUAY_X - 2.2, Y.Plaza, p.z0 - 2.5, 0.25, 9, S.SteelDecor)
-	Kit.sign(pier, "SignBoard", QUAY_X - 2.5, 6, p.z0 - 6, QUAY_X - 2.2, 9, p.z0 + 1, Enum.NormalId.Left, label, if exit then C.Rescue else C.Petrol, C.Ivory)
+	Kit.sign(
+		pier,
+		"SignBoard",
+		QUAY_X - 2.5,
+		6,
+		p.z0 - 6,
+		QUAY_X - 2.2,
+		9,
+		p.z0 + 1,
+		Enum.NormalId.Left,
+		label,
+		if exit then C.Rescue else C.Petrol,
+		C.Ivory
+	)
 end
 
 local function buildQuay(model: Model)
@@ -114,9 +127,11 @@ end
 local function buildExtract(ctx: Kit.Ctx, marina: Model)
 	-- Studio contract: workspace.Extracts.Pier3. The boarding zone reaches 14 studs from this pivot.
 	local extract = Kit.model(ctx.extracts, "Pier3")
-	local pad = Kit.box(extract, "ExtractPad", 188, Y.Pier, 32.2, 204, Y.Pier + 0.2, 41.8, { color = C.Rescue, collide = false, query = false })
+	local pad =
+		Kit.box(extract, "ExtractPad", 188, Y.Pier, 32.2, 204, Y.Pier + 0.2, 41.8, { color = C.Rescue, collide = false, query = false })
 	Kit.cyl(extract, "MarkerPost", 196, Y.Pier, 41.2, 0.3, 7, S.Rescue)
-	local board = Kit.sign(extract, "MarkerBoard", 195.8, 4, 37.5, 196.2, 7, 41.8, Enum.NormalId.Left, `{Metrics.BOAT} EXTRACT`, C.Rescue, C.Ivory)
+	local board =
+		Kit.sign(extract, "MarkerBoard", 195.8, 4, 37.5, 196.2, 7, 41.8, Enum.NormalId.Left, `{Metrics.BOAT} EXTRACT`, C.Rescue, C.Ivory)
 	local back = board:FindFirstChildOfClass("SurfaceGui")
 	if back then -- readable from both approaches
 		local clone = back:Clone()

@@ -190,7 +190,10 @@ function ResortBlockout.build(): number
 	end)
 	local ok, err = pcall(construct)
 	if started and recording then
-		ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+		ChangeHistoryService:FinishRecording(
+			recording,
+			if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel
+		)
 	end
 	if not ok then
 		error(`[ResortBlockout] build failed: {err}`)

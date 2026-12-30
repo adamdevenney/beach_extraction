@@ -57,7 +57,13 @@ local function buildBlock(parent: Model, b: Block, rng: Random): number
 		local radius = r - inset
 		local cx, cz = e[1] + e[2] * r, (b.z0 + b.z1) / 2
 		for deg = e[3], e[4], 16 do
-			Kit.block(model, `EndShutter{f}`, Vector3.new(0.8, STOREY - PARAPET, rng:NextNumber(2.5, 4.5)), Build.polar(cx, cz, radius - 4, deg + rng:NextNumber(-4, 4)) + Vector3.new(0, y + 4, 0), S.Shutter)
+			Kit.block(
+				model,
+				`EndShutter{f}`,
+				Vector3.new(0.8, STOREY - PARAPET, rng:NextNumber(2.5, 4.5)),
+				Build.polar(cx, cz, radius - 4, deg + rng:NextNumber(-4, 4)) + Vector3.new(0, y + 4, 0),
+				S.Shutter
+			)
 			if rng:NextNumber() < 0.7 then
 				local edge = Build.polar(cx, cz, radius, deg) * CFrame.Angles(0, math.rad(90), 0) + Vector3.new(0, y, 0)
 				Flora.creeper(model, edge, rng:NextNumber(3, 6), 9, rng)

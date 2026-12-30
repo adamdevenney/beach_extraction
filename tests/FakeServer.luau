@@ -40,7 +40,8 @@ local lastUserId = 0
 
 function FakeServer.player(key: string): Player
 	lastUserId += 1
-	local player: any = { key = key, UserId = lastUserId, Parent = true, Died = signal(), CharacterRemoving = signal(), alive = true, atPier = true }
+	local player: any =
+		{ key = key, UserId = lastUserId, Parent = true, Died = signal(), CharacterRemoving = signal(), alive = true, atPier = true }
 	player.Kick = function(_, message: string)
 		player.kicked = message
 	end
@@ -64,11 +65,12 @@ function FakeServer.new(store: FakeStore.Store): Server
 		if player.characterGone then
 			return nil
 		end
-		player.humanoid = player.humanoid or setmetatable({ Died = player.Died }, {
-			__index = function(_, name: string)
-				return if name == "Health" then (if player.alive then 100 else 0) else nil
-			end,
-		})
+		player.humanoid = player.humanoid
+			or setmetatable({ Died = player.Died }, {
+				__index = function(_, name: string)
+					return if name == "Health" then (if player.alive then 100 else 0) else nil
+				end,
+			})
 		return player.humanoid
 	end
 	local CharacterService = require(modules.CharacterService) :: any
@@ -87,7 +89,8 @@ function FakeServer.new(store: FakeStore.Store): Server
 	CharacterService.remove = function() end
 	local WorldQuery = require(modules.WorldQuery) :: any
 	-- Pier 3 is at the origin and the other extractions far away. player.zone says which one the player stands in.
-	local places: { [string]: Vector3 } = { Rooftop = Vector3.new(0, 0, 50000), Cove = Vector3.new(0, 0, 60000), ServiceDock = Vector3.new(0, 0, 70000) }
+	local places: { [string]: Vector3 } =
+		{ Rooftop = Vector3.new(0, 0, 50000), Cove = Vector3.new(0, 0, 60000), ServiceDock = Vector3.new(0, 0, 70000) }
 	WorldQuery.position = function(_, name: string, child: string?)
 		return (places[name] or Vector3.zero) + (if child == "Radio" then Vector3.new(0, 0, 30) else Vector3.zero)
 	end

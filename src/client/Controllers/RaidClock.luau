@@ -2,9 +2,7 @@
 -- RaidClock.luau: the raid countdown. Reads the server's deadline, so it needs no per-second messages.
 -- Orange stays reserved for exits, so urgency is shown with ivory, amber and red.
 
-local RaidConfig = require(
-	game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("RaidConfig")
-)
+local RaidConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Configs"):WaitForChild("RaidConfig"))
 local HudView = require(script.Parent.HudView)
 
 local AMBER = Color3.fromRGB(242, 190, 84)

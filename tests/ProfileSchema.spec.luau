@@ -75,13 +75,41 @@ return {
 			change(data)
 			return data
 		end
-		refuses(damaged(function(d) d.currency = -1 end), "currency")
-		refuses(damaged(function(d) d.currency = 0 / 0 end), "currency")
-		refuses(damaged(function(d) d.stash[1].itemId = "Nonsense" end), "unknown item")
-		refuses(damaged(function(d) d.stash[2].uid = d.stash[1].uid end), "owned twice")
-		refuses(damaged(function(d) d.raid = { raidId = "r", committed = { d.stash[1] } } end), "owned twice")
-		refuses(damaged(function(d)
-			d.raid, d.settledRaids = { raidId = "r", committed = {} }, { "r" }
-		end), "both active and settled")
+		refuses(
+			damaged(function(d)
+				d.currency = -1
+			end),
+			"currency"
+		)
+		refuses(
+			damaged(function(d)
+				d.currency = 0 / 0
+			end),
+			"currency"
+		)
+		refuses(
+			damaged(function(d)
+				d.stash[1].itemId = "Nonsense"
+			end),
+			"unknown item"
+		)
+		refuses(
+			damaged(function(d)
+				d.stash[2].uid = d.stash[1].uid
+			end),
+			"owned twice"
+		)
+		refuses(
+			damaged(function(d)
+				d.raid = { raidId = "r", committed = { d.stash[1] } }
+			end),
+			"owned twice"
+		)
+		refuses(
+			damaged(function(d)
+				d.raid, d.settledRaids = { raidId = "r", committed = {} }, { "r" }
+			end),
+			"both active and settled"
+		)
 	end,
 }

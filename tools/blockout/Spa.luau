@@ -30,8 +30,20 @@ local function buildCrescent(m: Model)
 		Kit.cyl(m, `Column{i}`, p.X, Y, p.Z, 0.9, top, S.Wall)
 	end
 	for i, deg in { 44, 136 } do -- treatment rooms at each end
-		Kit.block(m, `Screen{i}`, Vector3.new(6, 9, 0.8), Build.polar(X, Z, 27, deg + (if i == 1 then -12 else 12)) + Vector3.new(0, Y + 4.5, 0), S.TimberScreen)
-		Kit.block(m, `Couch{i}`, Vector3.new(3, 2.6, 7), Build.polar(X, Z, 26, deg + (if i == 1 then -22 else 22)) + Vector3.new(0, Y + 1.3, 0), S.White)
+		Kit.block(
+			m,
+			`Screen{i}`,
+			Vector3.new(6, 9, 0.8),
+			Build.polar(X, Z, 27, deg + (if i == 1 then -12 else 12)) + Vector3.new(0, Y + 4.5, 0),
+			S.TimberScreen
+		)
+		Kit.block(
+			m,
+			`Couch{i}`,
+			Vector3.new(3, 2.6, 7),
+			Build.polar(X, Z, 26, deg + (if i == 1 then -22 else 22)) + Vector3.new(0, Y + 1.3, 0),
+			S.White
+		)
 	end
 	Kit.block(m, "Reception", Vector3.new(2.4, LOW, 11), Build.polar(X, Z, 24, 74) + Vector3.new(0, Y + LOW / 2, 0), S.Limestone)
 end
@@ -73,7 +85,13 @@ local function buildCove(m: Model)
 	Kit.box(m, "Pillar", 147, y0, -328, 151, y1, -324, S.CaveRock)
 	-- A dinghy pulled up by the rocks: the cove's only hard cover.
 	local boat = Kit.model(m, "Dinghy")
-	Kit.block(boat, "Hull", Vector3.new(13, 3, 5.5), CFrame.new(168, -8, -360) * CFrame.Angles(0.12, 0.5, 0), { color = C.Timber, material = Enum.Material.WoodPlanks, overlap = true })
+	Kit.block(
+		boat,
+		"Hull",
+		Vector3.new(13, 3, 5.5),
+		CFrame.new(168, -8, -360) * CFrame.Angles(0.12, 0.5, 0),
+		{ color = C.Timber, material = Enum.Material.WoodPlanks, overlap = true }
+	)
 	Kit.block(boat, "Thwart", Vector3.new(2, 0.4, 5), CFrame.new(168, -6.2, -360) * CFrame.Angles(0.12, 0.5, 0), S.TimberDecor)
 	Props.crate(m, "Stores", 142, -317, 148, -313, y0, LOW, C.Petrol)
 end

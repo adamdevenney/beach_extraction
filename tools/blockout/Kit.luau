@@ -176,7 +176,19 @@ end
 
 -- Stair or ramp of tiles along an axis. Tile i spans [start + sign*(i-1)*tread, start + sign*i*tread]
 -- along `axis`, [a0, a1] across it, and from `bottom` up to tops[i].
-function Kit.steps(parent: Instance, name: string, axis: "x" | "z", sign: number, start: number, a0: number, a1: number, tops: { number }, tread: number, bottom: number, s: Style)
+function Kit.steps(
+	parent: Instance,
+	name: string,
+	axis: "x" | "z",
+	sign: number,
+	start: number,
+	a0: number,
+	a1: number,
+	tops: { number },
+	tread: number,
+	bottom: number,
+	s: Style
+)
 	local model = Kit.model(parent, name)
 	for i, top in tops do
 		local p0 = start + sign * (i - 1) * tread
@@ -192,7 +204,19 @@ end
 
 -- Wall along `axis` occupying [f0, f1] on the other horizontal axis, from `from` to `to`.
 -- Openings are {from, to, top}; a lintel fills each opening above `top`.
-function Kit.wall(parent: Instance, name: string, axis: "x" | "z", f0: number, f1: number, from: number, to: number, y0: number, y1: number, openings: { { number } }?, s: Style)
+function Kit.wall(
+	parent: Instance,
+	name: string,
+	axis: "x" | "z",
+	f0: number,
+	f1: number,
+	from: number,
+	to: number,
+	y0: number,
+	y1: number,
+	openings: { { number } }?,
+	s: Style
+)
 	local model = Kit.model(parent, name)
 	local function seg(label: string, a: number, b: number, lo: number, hi: number)
 		if b - a <= 0.01 or hi - lo <= 0.01 then
@@ -227,12 +251,35 @@ end
 function Kit.expansion(ctx: Ctx, name: string, x: number, y: number, z: number, leadsTo: string): Part
 	local found = ctx.root:FindFirstChild("Expansion")
 	local folder: Instance = if found then found else Kit.model(ctx.root, "Expansion")
-	local p = Kit.box(folder, name, x - 2, y, z - 2, x + 2, y + 4, z + 2, style(C.Rescue, { collide = false, query = false, transparency = 1, shadow = false, overlap = true }))
+	local p = Kit.box(
+		folder,
+		name,
+		x - 2,
+		y,
+		z - 2,
+		x + 2,
+		y + 4,
+		z + 2,
+		style(C.Rescue, { collide = false, query = false, transparency = 1, shadow = false, overlap = true })
+	)
 	p:SetAttribute("ExpansionConnection", leadsTo)
 	return p
 end
 
-function Kit.sign(parent: Instance, name: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, face: Enum.NormalId, label: string, bg: Color3, fg: Color3): Part
+function Kit.sign(
+	parent: Instance,
+	name: string,
+	x0: number,
+	y0: number,
+	z0: number,
+	x1: number,
+	y1: number,
+	z1: number,
+	face: Enum.NormalId,
+	label: string,
+	bg: Color3,
+	fg: Color3
+): Part
 	local p = Kit.box(parent, name, x0, y0, z0, x1, y1, z1, style(bg, { collide = false, query = false }))
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face

@@ -189,8 +189,14 @@ return {
 			change(data)
 			assert(ProfileSchema.decode(data) == nil, "conflicting insurance was accepted")
 		end
-		refused(function(data) data.stash = { data.raid.insured } end)
-		refused(function(data) data.raid.insured = { uid = knife, itemId = "GoldWatch" } end)
-		refused(function(data) data.raid.insured = "text" end)
+		refused(function(data)
+			data.stash = { data.raid.insured }
+		end)
+		refused(function(data)
+			data.raid.insured = { uid = knife, itemId = "GoldWatch" }
+		end)
+		refused(function(data)
+			data.raid.insured = "text"
+		end)
 	end,
 }

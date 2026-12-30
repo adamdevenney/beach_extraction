@@ -30,7 +30,13 @@ function Shape.curve(points: { { number } }, closed: boolean, pieces: number): {
 		for k = 0, pieces - 1 do
 			local t, p = k / pieces, {}
 			for j = 1, #b do
-				p[j] = 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)
+				p[j] = 0.5
+					* (
+						2 * b[j]
+						+ (c[j] - a[j]) * t
+						+ (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t
+						+ (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t
+					)
 			end
 			table.insert(out, p)
 		end
@@ -74,7 +80,8 @@ end
 type Track = { path: Land.Path, line: { { number } }, x0: number, x1: number, z0: number, z1: number }
 local tracks: { Track } = {}
 for _, path in Land.PATHS do
-	local track: Track = { path = path, line = Shape.curve(path.points, false, 5), x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+	local track: Track =
+		{ path = path, line = Shape.curve(path.points, false, 5), x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge }
 	for _, p in track.line do
 		track.x0, track.x1 = math.min(track.x0, p[1] - 30), math.max(track.x1, p[1] + 30)
 		track.z0, track.z1 = math.min(track.z0, p[2] - 30), math.max(track.z1, p[2] + 30)
@@ -111,7 +118,10 @@ function Shape.sample(x: number, z: number): (number, string, number, number)
 	local h, mat, clear = 0, "Lawn", math.huge
 	if d <= -1 then
 		h = seaFloor(d, cliff, x, z)
-		mat = if cliff > 0.4 and d > -12 then "Cliff" elseif noise(x / 17, z / 17, 9.2) > 0.12 - cliff * 0.1 and d < -16 then "Reef" else "WetSand"
+		mat = if cliff > 0.4 and d > -12
+			then "Cliff"
+			elseif noise(x / 17, z / 17, 9.2) > 0.12 - cliff * 0.1 and d < -16 then "Reef"
+			else "WetSand"
 	else
 		local sum, total = 0, 0
 		for _, p in Land.HILLS do

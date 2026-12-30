@@ -16,8 +16,20 @@ local LOW = Metrics.LOW_COVER
 local Staff = {}
 
 local function buildLaundry(m: Model)
-	Build.room(m, "Laundry", { x0 = 76, z0 = -128, x1 = 106, z1 = -100, y = 0, h = 12, roof = "tile", wall = S.WallShade, floor = S.Concrete,
-		east = { { -120, -111, 10 } }, west = { { -108, -103, DOOR } }, south = { { 80, 85, DOOR } } })
+	Build.room(m, "Laundry", {
+		x0 = 76,
+		z0 = -128,
+		x1 = 106,
+		z1 = -100,
+		y = 0,
+		h = 12,
+		roof = "tile",
+		wall = S.WallShade,
+		floor = S.Concrete,
+		east = { { -120, -111, 10 } },
+		west = { { -108, -103, DOOR } },
+		south = { { 80, 85, DOOR } },
+	})
 	for i = 0, 3 do
 		Kit.box(m, `Washer{i}`, 88 + i * 4, 0, -104.6, 91 + i * 4, 4.5, -101.3, S.White)
 	end
@@ -26,19 +38,51 @@ local function buildLaundry(m: Model)
 end
 
 local function buildKitchen(m: Model)
-	Build.room(m, "PrepKitchen", { x0 = 128, z0 = -116, x1 = 160, z1 = -94, y = 0, h = 11, wall = S.Wall, floor = S.Concrete,
-		west = { { -110, -101, 9.5 } }, south = { { 148, 153, DOOR } }, north = { { 152, 157, DOOR } } })
+	Build.room(m, "PrepKitchen", {
+		x0 = 128,
+		z0 = -116,
+		x1 = 160,
+		z1 = -94,
+		y = 0,
+		h = 11,
+		wall = S.Wall,
+		floor = S.Concrete,
+		west = { { -110, -101, 9.5 } },
+		south = { { 148, 153, DOOR } },
+		north = { { 152, 157, DOOR } },
+	})
 	Kit.box(m, "PrepIsland", 137, 0, -107, 149, LOW, -103, S.Steel)
 	Kit.box(m, "ColdStore", 129.3, 0, -100, 135, 8, -95.3, S.Steel)
 	Kit.box(m, "Flue", 154, 12.2, -112, 157, 19, -109, S.Steel)
 end
 
 local function buildDormitory(m: Model)
-	Build.room(m, "Dormitory", { x0 = 84, z0 = -200, x1 = 106, z1 = -162, y = 0, h = 10.5, wall = S.WallShade, floor = S.Concrete,
-		east = { { -186, -181, DOOR } }, north = { { 92, 97, DOOR } }, west = { { -196, -191, DOOR } } })
+	Build.room(m, "Dormitory", {
+		x0 = 84,
+		z0 = -200,
+		x1 = 106,
+		z1 = -162,
+		y = 0,
+		h = 10.5,
+		wall = S.WallShade,
+		floor = S.Concrete,
+		east = { { -186, -181, DOOR } },
+		north = { { 92, 97, DOOR } },
+		west = { { -196, -191, DOOR } },
+	})
 	Kit.wall(m, "Partition", "x", -180, -179, 85.2, 104.8, 0, 10.5, { { 98, 103, DOOR } }, S.Wall)
-	Build.room(m, "UpperRooms", { x0 = 84, z0 = -200, x1 = 100, z1 = -168, y = 11.7, h = 9.5, depth = 0.1, wall = S.Wall, roof = "tile",
-		east = { { -192, -187, DOOR }, { -178, -173, DOOR } } })
+	Build.room(m, "UpperRooms", {
+		x0 = 84,
+		z0 = -200,
+		x1 = 100,
+		z1 = -168,
+		y = 11.7,
+		h = 9.5,
+		depth = 0.1,
+		wall = S.Wall,
+		roof = "tile",
+		east = { { -192, -187, DOOR }, { -178, -173, DOOR } },
+	})
 	-- Gallery along the east side, reached by an outside stair.
 	Build.ramp(m, "GalleryStair", Vector3.new(109, 0, -163), Vector3.new(109, 11.7, -184), 4, 3, S.Concrete)
 	Kit.box(m, "GalleryLanding", 106.8, 10.7, -194, 111, 11.7, -184, S.Concrete)

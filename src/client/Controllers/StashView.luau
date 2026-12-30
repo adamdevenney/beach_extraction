@@ -126,7 +126,8 @@ function StashView.build(hud: HudView.Hud, request: () -> ()): Stash
 	closeButton.Activated:Connect(toggle)
 	hud.stashButton.Activated:Connect(toggle)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		local step = if input.KeyCode == Enum.KeyCode.Down or input.KeyCode == Enum.KeyCode.DPadDown then SCROLL_STEP
+		local step = if input.KeyCode == Enum.KeyCode.Down or input.KeyCode == Enum.KeyCode.DPadDown
+			then SCROLL_STEP
 			elseif input.KeyCode == Enum.KeyCode.Up or input.KeyCode == Enum.KeyCode.DPadUp then -SCROLL_STEP
 			else nil
 		if step and panel.Visible and not processed then

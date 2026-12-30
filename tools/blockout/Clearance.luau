@@ -69,7 +69,12 @@ local function checkFloors(root: Instance, issues: { string }): number
 			end
 		end
 		if worst > TOLERANCE then
-			table.insert(issues, `terrain rises {string.format("%.1f", worst)} through {floor.part:GetFullName()} near ({math.floor(where.X)}, {math.floor(where.Z)})`)
+			table.insert(
+				issues,
+				`terrain rises {string.format("%.1f", worst)} through {floor.part:GetFullName()} near ({math.floor(where.X)}, {math.floor(
+					where.Z
+				)})`
+			)
 		end
 		if n % 100 == 0 then
 			task.wait()
@@ -88,10 +93,16 @@ local function checkVoids(issues: { string }): number
 				for y = v[2] + 1, v[5] - 1, 3 do
 					local at = Vector3.new(x, y, z)
 					probes += 1
-					for _, reach in {
-						Vector3.new(v[1] - 0.05 - x, 0, 0), Vector3.new(v[4] + 0.05 - x, 0, 0), Vector3.new(0, 0, v[3] - 0.05 - z),
-						Vector3.new(0, 0, v[6] + 0.05 - z), Vector3.new(0, v[2] - 0.05 - y, 0), Vector3.new(0, v[5] + 0.05 - y, 0),
-					} do
+					for _, reach in
+						{
+							Vector3.new(v[1] - 0.05 - x, 0, 0),
+							Vector3.new(v[4] + 0.05 - x, 0, 0),
+							Vector3.new(0, 0, v[3] - 0.05 - z),
+							Vector3.new(0, 0, v[6] + 0.05 - z),
+							Vector3.new(0, v[2] - 0.05 - y, 0),
+							Vector3.new(0, v[5] + 0.05 - y, 0),
+						}
+					do
 						if workspace:Raycast(at, reach, ray) then
 							seen += 1
 						end

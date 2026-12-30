@@ -32,20 +32,23 @@ local function room(run: (Room) -> ())
 	local body = part(container, Vector3.new(2.4, 1.6, 1.6), Vector3.new(0, 0.8, 0))
 	Instance.new("ProximityPrompt").Parent = body
 	container.PrimaryPart, container.Parent = body, folder
-	local ok, err = pcall(run, {
-		folder = folder,
-		container = container,
-		block = function(size: Vector3, at: Vector3)
-			return part(folder, size, at)
-		end,
-		character = function(at: Vector3)
-			local model = Instance.new("Model")
-			local root = part(model, Vector3.new(2, 2, 1), at + Vector3.new(0, STAND, 0))
-			root.Name = "HumanoidRootPart"
-			model.Parent = folder
-			return model
-		end,
-	} :: Room)
+	local ok, err = pcall(
+		run,
+		{
+			folder = folder,
+			container = container,
+			block = function(size: Vector3, at: Vector3)
+				return part(folder, size, at)
+			end,
+			character = function(at: Vector3)
+				local model = Instance.new("Model")
+				local root = part(model, Vector3.new(2, 2, 1), at + Vector3.new(0, STAND, 0))
+				root.Name = "HumanoidRootPart"
+				model.Parent = folder
+				return model
+			end,
+		} :: Room
+	)
 	folder:Destroy()
 	assert(ok, tostring(err))
 end
@@ -172,7 +175,8 @@ return {
 					for _, distance in { 3.5, 5, 7 } do
 						local at = body.Position + CFrame.Angles(0, math.rad(angle), 0) * Vector3.new(distance, 2, 0)
 						local ground = workspace:Raycast(at, Vector3.new(0, -8, 0), ray)
-						reachable = reachable or (ground ~= nil and Reach.isClear(ground.Position + Vector3.new(0, STAND, 0), body, { target }))
+						reachable = reachable
+							or (ground ~= nil and Reach.isClear(ground.Position + Vector3.new(0, STAND, 0), body, { target }))
 					end
 				end
 				assert(reachable, target:GetFullName())

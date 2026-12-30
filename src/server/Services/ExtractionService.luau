@@ -39,9 +39,8 @@ local function planFor(cycleId: string?): Plan?
 			warn(`[ExtractionService] {config.id} has no marker in the map, so it is left out`)
 		end
 	end
-	local entries = ExtractionPlan.create(
-		present, Destination.alternativesPerRaid, RaidConfig.DURATION, seeds, StudioOverrides.extraction()
-	)
+	local entries =
+		ExtractionPlan.create(present, Destination.alternativesPerRaid, RaidConfig.DURATION, seeds, StudioOverrides.extraction())
 	local new: Plan = { cycleId = cycleId, entries = entries, shown = "", timer = 0 }
 	plan = new
 	return new

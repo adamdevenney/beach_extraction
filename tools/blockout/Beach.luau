@@ -39,7 +39,13 @@ local function buildBeachProps(model: Model)
 	Kit.box(hut, "Body", -262, Y.Beach - 1, 60, -240, 3, 67, S.Timber)
 	Kit.box(hut, "Roof", -264, 3, 58, -238, 3.8, 69, S.CoralDecor)
 	for i, x in { -258, -255.5, -253 } do
-		Kit.blob(hut, `Board{i}`, Vector3.new(1.9, 8, 0.4), CFrame.new(x, -2.2, 59.3) * CFrame.Angles(math.rad(12), 0, 0), if i == 2 then S.CoralDecor else S.Canvas)
+		Kit.blob(
+			hut,
+			`Board{i}`,
+			Vector3.new(1.9, 8, 0.4),
+			CFrame.new(x, -2.2, 59.3) * CFrame.Angles(math.rad(12), 0, 0),
+			if i == 2 then S.CoralDecor else S.Canvas
+		)
 	end
 	-- Palms frame the spawn view on the right and soften the garden wall.
 	Props.palm(model, "PalmBank1", -318, Y.Plaza, -30, 20, 6, 80)
@@ -54,9 +60,39 @@ local function buildSuitcase(model: Model)
 	Props.table(model, "SuitcaseTable", SUITCASE_AT.X, SUITCASE_AT.Y, SUITCASE_AT.Z)
 	local top = SUITCASE_AT.Y + 2.8
 	local suitcase = Kit.model(model, "CoralSuitcase")
-	local body = Kit.box(suitcase, "Body", SUITCASE_AT.X - 1.2, top, SUITCASE_AT.Z - 0.45, SUITCASE_AT.X + 1.2, top + 1.8, SUITCASE_AT.Z + 0.45, S.Coral)
-	Kit.box(suitcase, "Handle", SUITCASE_AT.X - 0.4, top + 1.8, SUITCASE_AT.Z - 0.15, SUITCASE_AT.X + 0.4, top + 2.1, SUITCASE_AT.Z + 0.15, S.Petrol)
-	Kit.box(suitcase, "Clasp", SUITCASE_AT.X - 0.6, top + 1.2, SUITCASE_AT.Z - 0.5, SUITCASE_AT.X + 0.6, top + 1.4, SUITCASE_AT.Z - 0.45, { color = Color3.fromRGB(212, 175, 90), collide = false, query = false })
+	local body = Kit.box(
+		suitcase,
+		"Body",
+		SUITCASE_AT.X - 1.2,
+		top,
+		SUITCASE_AT.Z - 0.45,
+		SUITCASE_AT.X + 1.2,
+		top + 1.8,
+		SUITCASE_AT.Z + 0.45,
+		S.Coral
+	)
+	Kit.box(
+		suitcase,
+		"Handle",
+		SUITCASE_AT.X - 0.4,
+		top + 1.8,
+		SUITCASE_AT.Z - 0.15,
+		SUITCASE_AT.X + 0.4,
+		top + 2.1,
+		SUITCASE_AT.Z + 0.15,
+		S.Petrol
+	)
+	Kit.box(
+		suitcase,
+		"Clasp",
+		SUITCASE_AT.X - 0.6,
+		top + 1.2,
+		SUITCASE_AT.Z - 0.5,
+		SUITCASE_AT.X + 0.6,
+		top + 1.4,
+		SUITCASE_AT.Z - 0.45,
+		{ color = Color3.fromRGB(212, 175, 90), collide = false, query = false }
+	)
 	suitcase.PrimaryPart = body
 	-- Studio contract (LootWorld.luau): tag, SuitcaseId, ProximityPrompt inside.
 	suitcase:SetAttribute("SuitcaseId", SUITCASE_ID)

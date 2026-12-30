@@ -164,8 +164,13 @@ function HudView.build(playerGui: Instance): Hud
 	HudView.capText(resultTitle, 40)
 	local resultBody = HudView.text(resultPanel, "", UDim2.fromScale(0.9, 0.46), UDim2.fromScale(0.05, 0.23))
 	HudView.capText(resultBody, 24)
-	local returnButton = HudView.button(resultPanel, `{HudView.key("Enter", "Y")}Return to Yacht`,
-		UDim2.fromScale(0.5, 0.2), UDim2.new(0.5, 0, 1, -12), PETROL)
+	local returnButton = HudView.button(
+		resultPanel,
+		`{HudView.key("Enter", "Y")}Return to Yacht`,
+		UDim2.fromScale(0.5, 0.2),
+		UDim2.new(0.5, 0, 1, -12),
+		PETROL
+	)
 	returnButton.AnchorPoint = Vector2.new(0.5, 1)
 	HudView.capText(returnButton, 28)
 

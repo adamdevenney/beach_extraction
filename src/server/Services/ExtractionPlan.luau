@@ -17,7 +17,13 @@ export type Overrides = { alternatives: { string }?, opensAfter: number? }
 local ExtractionPlan = {}
 
 -- The guaranteed extractions, then `count` of the others, each set equally likely.
-function ExtractionPlan.create(extracts: { Destination.Extract }, count: number, duration: number, rng: Random, overrides: Overrides?): { Entry }
+function ExtractionPlan.create(
+	extracts: { Destination.Extract },
+	count: number,
+	duration: number,
+	rng: Random,
+	overrides: Overrides?
+): { Entry }
 	local entries: { Entry } = {}
 	local others: { Destination.Extract } = {}
 	local forced = if overrides then overrides.alternatives else nil

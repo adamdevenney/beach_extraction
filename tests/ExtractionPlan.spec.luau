@@ -75,9 +75,18 @@ return {
 	end,
 	["a scheduled extraction is announced, opens and closes at its exact times"] = function()
 		local entry = { config = named("Rooftop"), opensAfter = 200 }
-		for _, case in {
-			{ at = 0, status = "Later" }, { at = 139.9, status = "Later" }, { at = 140, status = "Incoming" }, { at = 199.9, status = "Incoming" }, { at = 200, status = "Open" }, { at = 289.9, status = "Open" }, { at = 290, status = "Closed" }, { at = 480, status = "Closed" },
-		} do
+		for _, case in
+			{
+				{ at = 0, status = "Later" },
+				{ at = 139.9, status = "Later" },
+				{ at = 140, status = "Incoming" },
+				{ at = 199.9, status = "Incoming" },
+				{ at = 200, status = "Open" },
+				{ at = 289.9, status = "Open" },
+				{ at = 290, status = "Closed" },
+				{ at = 480, status = "Closed" },
+			}
+		do
 			assert(status(entry, case.at) == case.status, `at {case.at} it was {status(entry, case.at)}`)
 		end
 		local changes, now = {}, 0

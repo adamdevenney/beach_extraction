@@ -48,10 +48,20 @@ return {
 		assert(valuables[LootTable.STARTER_ITEM])
 	end,
 	["rarity ranges start and end where the weights say"] = function()
-		for _, case in {
-			{ 0, "Common" }, { 0.5499, "Common" }, { 0.55, "Uncommon" }, { 0.8199, "Uncommon" }, { 0.82, "Rare" },
-			{ 0.9399, "Rare" }, { 0.94, "Epic" }, { 0.9899, "Epic" }, { 0.99, "Legendary" }, { 0.99999, "Legendary" },
-		} :: { { any } } do
+		for _, case in
+			{
+				{ 0, "Common" },
+				{ 0.5499, "Common" },
+				{ 0.55, "Uncommon" },
+				{ 0.8199, "Uncommon" },
+				{ 0.82, "Rare" },
+				{ 0.9399, "Rare" },
+				{ 0.94, "Epic" },
+				{ 0.9899, "Epic" },
+				{ 0.99, "Legendary" },
+				{ 0.99999, "Legendary" },
+			} :: { { any } }
+		do
 			local rarity = LootTable.pickRarity(LootTable.BASE_WEIGHTS, case[1])
 			assert(rarity == case[2], `{case[1]} gave {rarity}`)
 		end

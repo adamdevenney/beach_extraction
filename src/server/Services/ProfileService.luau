@@ -186,7 +186,9 @@ function ProfileService.load(player: Player, onStatus: () -> ())
 		setStatus("Ready")
 		if RunService:IsStudio() then
 			local profile = session.profile
-			print(`[ProfileService] loaded {current.key}: {#profile.holdings.stash} stash items, {profile.raidsStarted} raids, {profile.successfulExtracts} extracts`)
+			print(
+				`[ProfileService] loaded {current.key}: {#profile.holdings.stash} stash items, {profile.raidsStarted} raids, {profile.successfulExtracts} extracts`
+			)
 		end
 		task.spawn(autosave, player, current, session)
 	else

@@ -54,12 +54,7 @@ local function slotsFor(cycleId: string): { [string]: Slot }
 end
 
 -- Does not yield, so two players cannot both claim one container. Nothing is used up unless the item is received.
-function LootService.openContainer(
-	player: Player,
-	state: Types.PlayerRaidState,
-	containerId: unknown,
-	raidId: unknown
-): (boolean, string?)
+function LootService.openContainer(player: Player, state: Types.PlayerRaidState, containerId: unknown, raidId: unknown): (boolean, string?)
 	local cycleId = state.cycleId
 	if state.phase ~= "Looting" or not cycleId or not RaidCycle.isActive(player.UserId, cycleId) then
 		return false, "NotLooting"

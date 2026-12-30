@@ -18,7 +18,8 @@ function Props.palm(parent: Instance, name: string, x: number, y: number, z: num
 	local base = Vector3.new(x, y, z)
 	local top = base + dir * height
 	local mid = (base + top) / 2
-	local trunk = Kit.block(model, "Trunk", Vector3.new(height, 1.4, 1.4), CFrame.lookAt(mid, top) * CFrame.Angles(0, math.rad(90), 0), S.Trunk)
+	local trunk =
+		Kit.block(model, "Trunk", Vector3.new(height, 1.4, 1.4), CFrame.lookAt(mid, top) * CFrame.Angles(0, math.rad(90), 0), S.Trunk)
 	trunk.Shape = Enum.PartType.Cylinder
 	trunk.Size = Vector3.new(height, 1.4, 1.4) -- re-apply after the shape change
 	for k = 0, 6 do
@@ -63,7 +64,17 @@ function Props.roundPlanter(parent: Instance, name: string, x: number, y: number
 	Props.palm(model, "Palm", x, y + 3.4, z, 18, 8, 40)
 end
 
-function Props.crate(parent: Instance, name: string, x0: number, z0: number, x1: number, z1: number, y: number, height: number, color: Color3?)
+function Props.crate(
+	parent: Instance,
+	name: string,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	y: number,
+	height: number,
+	color: Color3?
+)
 	local s = if color then { color = color } :: Kit.Style else S.Timber
 	Kit.box(parent, name, x0, y, z0, x1, y + height, z1, s)
 end
