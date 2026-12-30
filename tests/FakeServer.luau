@@ -36,7 +36,7 @@ local function signal(): Signal
 	}
 end
 
-local lastUserId = 0
+local lastUserId = FakeStore.USER_ID
 
 function FakeServer.player(key: string): Player
 	lastUserId += 1

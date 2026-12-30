@@ -21,6 +21,7 @@ export type Holdings = {
 	loadout: { string }, -- uids of stash items to reserve on the next deployment
 	raid: ActiveRaid?,
 	settledRaids: { string }, -- most recent last
+	sealed: boolean, -- true while another server may own this raid. Never saved. Its items cannot change and it cannot settle
 }
 
 local MAX_SETTLED_RAIDS = 20
@@ -37,7 +38,7 @@ local function indexOf(items: { ItemInstance }, uid: string): number?
 end
 
 function Inventory.new(): Holdings
-	return { stash = {}, loadout = {}, raid = nil, settledRaids = {} }
+	return { stash = {}, loadout = {}, raid = nil, settledRaids = {}, sealed = false }
 end
 
 function Inventory.create(itemId: string, ownership: Types.ItemOwnership): ItemInstance
@@ -63,6 +64,18 @@ function Inventory.selectLoadout(holdings: Holdings, uids: { string }): (boolean
 	return true, nil
 end
 
+-- Adds the free recovery loadout and returns the bag slots everything carried gives.
+local function issueKit(items: { ItemInstance }): number
+	for _, itemId in Items.RECOVERY_LOADOUT do
+		table.insert(items, Inventory.create(itemId, "Loaner"))
+	end
+	local bagSlots = 0
+	for _, item in items do
+		bagSlots = math.max(bagSlots, Items.get(item.itemId).bagSlots or 0)
+	end
+	return bagSlots
+end
+
 -- Moves the loadout out of the stash and adds the free recovery loadout.
 function Inventory.beginRaid(holdings: Holdings, raidId: string): (boolean, string?)
 	if holdings.raid then
@@ -79,19 +92,20 @@ function Inventory.beginRaid(holdings: Holdings, raidId: string): (boolean, stri
 		end
 	end
 	local items = table.clone(committed)
-	for _, itemId in Items.RECOVERY_LOADOUT do
-		table.insert(items, Inventory.create(itemId, "Loaner"))
-	end
-	local bagSlots = 0
-	for _, item in items do
-		bagSlots = math.max(bagSlots, Items.get(item.itemId).bagSlots or 0)
-	end
+	local bagSlots = issueKit(items)
 	holdings.raid = {
 		raidId = raidId,
 		committed = committed,
 		inventory = { items = items, bagSlots = bagSlots, insuredUid = nil },
 	}
 	return true, nil
+end
+
+-- Makes a raid that was just loaded playable. Loaned items are never saved, so they are issued again.
+function Inventory.resumeRaid(holdings: Holdings)
+	local raid = holdings.raid
+	assert(raid and raid.inventory.bagSlots == 0, "only a raid that was just loaded can be resumed")
+	raid.inventory.bagSlots = issueKit(raid.inventory.items)
 end
 
 function Inventory.hasBagSpace(inventory: Types.RaidInventory): boolean
@@ -104,7 +118,9 @@ end
 
 function Inventory.addFind(holdings: Holdings, item: ItemInstance): (boolean, string?)
 	local raid = holdings.raid
-	if not raid then
+	if holdings.sealed then
+		return false, "HandingOff"
+	elseif not raid then
 		return false, "NotInRaid"
 	elseif item.ownership ~= "Scavenged" then
 		return false, "BadItem"
@@ -133,7 +149,9 @@ end
 -- meanwhile settles with that one.
 function Inventory.insure(holdings: Holdings, uid: string?, commit: (() -> boolean)?): (boolean, string?)
 	local raid = holdings.raid
-	if not raid then
+	if holdings.sealed then
+		return false, "HandingOff"
+	elseif not raid then
 		return false, "NotInRaid"
 	end
 	local inventory = raid.inventory
@@ -166,10 +184,11 @@ function Inventory.insure(holdings: Holdings, uid: string?, commit: (() -> boole
 	return true, nil
 end
 
--- Ends the raid once. Returns nil when raidId is not the active raid, which includes one that has already settled.
+-- Ends the raid once. Returns nil when raidId is not the active raid, which includes one that has already settled, and
+-- while the profile is sealed.
 function Inventory.settle(holdings: Holdings, raidId: string, outcome: Types.RaidOutcome): Types.SettlementResult?
 	local raid = holdings.raid
-	if not raid or raid.raidId ~= raidId or table.find(holdings.settledRaids, raidId) then
+	if holdings.sealed or not raid or raid.raidId ~= raidId or table.find(holdings.settledRaids, raidId) then
 		return nil
 	end
 	local result = Settlement.resolve(raid.inventory, raid.committed, outcome)

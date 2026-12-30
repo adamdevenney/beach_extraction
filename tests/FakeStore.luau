@@ -9,9 +9,11 @@ local ProfileSession = require(Services.ProfileSession)
 local ProfileStorage = require(Services.ProfileStorage)
 
 -- "refuse" fails before writing. "ambiguous" writes and then reports a failure. "contend" runs the transform, lets
--- `intervene` change the record, then runs the transform again on the new record, as UpdateAsync does.
-export type Fault = "refuse" | "ambiguous" | "contend"
+-- `intervene` change the record, then runs the transform again on the new record, as UpdateAsync does. "dropped" runs the
+-- transform, writes nothing and reports a failure. `land` may still deliver that write, if nobody has written since.
+export type Fault = "refuse" | "ambiguous" | "contend" | "dropped"
 
+type Dropped = { key: string, version: number, saved: string? }
 type Task = { at: number, order: number, run: () -> () }
 
 export type Record = {
@@ -26,6 +28,8 @@ export type State = {
 	faults: { Fault },
 	intervene: () -> (),
 	requests: number,
+	commits: number, -- requests that changed a record
+	betweenAttempts: () -> (), -- runs while a retry of `deps` sleeps
 	sleeps: { number },
 	held: thread?,
 	hold: boolean,
@@ -40,6 +44,7 @@ export type Store = {
 	advance: (number) -> (),
 	resume: () -> (),
 	fail: (number, Fault) -> (),
+	land: () -> boolean, -- delivers the last dropped write. False if the record has changed meanwhile
 	read: (string) -> any, -- the raw saved record, which specs also corrupt on purpose
 	write: (string, unknown) -> (),
 	open: (string) -> (ProfileSession.Session?, string?),
@@ -47,6 +52,8 @@ export type Store = {
 }
 
 local FakeStore = {}
+
+FakeStore.USER_ID = 7
 
 function FakeStore.new(): Store
 	local memory = ProfileStorage.memory()
@@ -56,12 +63,27 @@ function FakeStore.new(): Store
 		faults = {}, -- consumed one per request
 		intervene = function() end,
 		requests = 0,
+		commits = 0,
+		betweenAttempts = function() end,
 		sleeps = {},
 		held = nil,
 		hold = false, -- pauses the next request until its thread is resumed
 	}
 	local tasks: { Task } = {}
 	local scheduled = 0
+	local versions: { [string]: number } = {}
+	local dropped: Dropped? = nil
+
+	local function commit(key: string, transform: (any) -> any?)
+		memory.update(key, function(record: any): any?
+			local new = transform(record)
+			if new ~= nil then
+				fake.commits += 1
+				versions[key] = (versions[key] or 0) + 1
+			end
+			return new
+		end)
+	end
 
 	local storage: ProfileSession.Storage = {
 		update = function(key, transform)
@@ -79,8 +101,19 @@ function FakeStore.new(): Store
 					return nil
 				end)
 				fake.intervene()
+			elseif fault == "dropped" then
+				memory.update(key, function(record: any): any?
+					local new = transform(record)
+					dropped = {
+						key = key,
+						version = versions[key] or 0,
+						saved = if new ~= nil then HttpService:JSONEncode(new) else nil,
+					}
+					return nil
+				end)
+				error("simulated lost request")
 			end
-			memory.update(key, transform)
+			commit(key, transform)
 			if fault == "ambiguous" then
 				error("simulated lost response")
 			end
@@ -95,6 +128,7 @@ function FakeStore.new(): Store
 		now = now,
 		sleep = function(seconds)
 			table.insert(fake.sleeps, seconds)
+			fake.betweenAttempts()
 		end,
 		random = function()
 			return 0.5
@@ -152,6 +186,18 @@ function FakeStore.new(): Store
 		end
 	end
 
+	local function land(): boolean
+		local late = dropped
+		dropped = nil
+		if not late or not late.saved or late.version ~= (versions[late.key] or 0) then
+			return false
+		end
+		commit(late.key, function(): any?
+			return HttpService:JSONDecode(late.saved :: string)
+		end)
+		return true
+	end
+
 	-- What is saved right now, bypassing faults.
 	local function read(key: string): any
 		local found: any = nil
@@ -163,13 +209,13 @@ function FakeStore.new(): Store
 	end
 
 	local function write(key: string, record: any)
-		memory.update(key, function(): any?
+		commit(key, function(): any?
 			return record
 		end)
 	end
 
 	local function open(key: string): (ProfileSession.Session?, string?)
-		local session, reason = ProfileSession.open(deps, key, HttpService:GenerateGUID(false))
+		local session, reason = ProfileSession.open(deps, key, HttpService:GenerateGUID(false), FakeStore.USER_ID)
 		return session, reason
 	end
 
@@ -188,6 +234,7 @@ function FakeStore.new(): Store
 		advance = advance,
 		resume = resume,
 		fail = fail,
+		land = land,
 		read = read,
 		write = write,
 		open = open,

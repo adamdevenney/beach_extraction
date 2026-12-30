@@ -1,6 +1,6 @@
 --!strict
 -- TransferRules.luau: decides what a server may do with a saved profile while it moves between the yacht and a raid.
--- Pure: same record, claimant and time, same decision. Nothing calls it yet. Callers must decide again on every attempt.
+-- Pure: same record, claimant and time, same decision. ProfileSession decides again on every UpdateAsync attempt.
 
 -- Offered by a lobby in the write that reserves the equipment and drops the lock.
 export type Transfer = {
@@ -99,8 +99,13 @@ local function isWhole(value: unknown): boolean
 	return type(value) == "number" and value >= 0 and value < 2 ^ 53 and value % 1 == 0
 end
 
+-- Studio gives the players of a local multi-client test negative ids.
+local function isUserId(value: unknown): boolean
+	return type(value) == "number" and isWhole(math.abs(value))
+end
+
 local function isTarget(fields: Fields): boolean
-	return isId(fields.id) and isWhole(fields.userId) and isWhole(fields.placeId) and isId(fields.raidId) and isId(fields.cycleId)
+	return isId(fields.id) and isUserId(fields.userId) and isWhole(fields.placeId) and isId(fields.raidId) and isId(fields.cycleId)
 end
 
 local function isLock(value: unknown): boolean
@@ -138,6 +143,7 @@ local function read(record: unknown): (State?, RefuseReason?)
 		or (saved.transfer ~= nil and not isTransfer(saved.transfer))
 		or (saved.admission ~= nil and not isAdmission(saved.admission))
 		or (saved.cancelled ~= nil and not isId(saved.cancelled))
+		or (saved.claim ~= nil and not isId(saved.claim)) -- records from before 4.4.2A have none
 		or (raid ~= nil and (type(raid) ~= "table" or not isId((raid :: Fields).raidId)))
 		or (settledRaids ~= nil and type(settledRaids) ~= "table")
 	then
@@ -240,12 +246,18 @@ local function decideLobby(state: State, claimant: LobbyClaimant, isLive: boolea
 end
 
 local function isClaimant(claimant: Claimant): boolean
-	if not isId(claimant.sessionId) or not isWhole(claimant.userId) then
+	if not isId(claimant.sessionId) or not isUserId(claimant.userId) then
 		return false
 	elseif claimant.role == "Raid" then
 		return isWhole(claimant.placeId) and isId(claimant.cycleId) and isId(claimant.jobId)
 	end
 	return claimant.role == "Lobby" and isTime(claimant.startedAt) and (claimant.cancels == nil or isId(claimant.cancels))
+end
+
+-- Why nobody may act on this record, or nil when its ownership is sound. Also checked before a record is written.
+function TransferRules.problem(record: unknown): RefuseReason?
+	local _, problem = read(record)
+	return problem
 end
 
 -- `record` is exactly what the store holds, nil when the key has never been written. `now` is UTC seconds.

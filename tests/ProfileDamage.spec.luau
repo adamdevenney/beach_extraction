@@ -133,7 +133,7 @@ return {
 			damage(record.data)
 			store.write(KEY, record)
 			local before = store.read(KEY)
-			local session, reason, refused = ProfileSession.open(store.deps, KEY, "me")
+			local session, reason, refused = ProfileSession.open(store.deps, KEY, "me", FakeStore.USER_ID)
 			assert(session == nil and reason and refused, `{name}: expected a refusal, got {reason}`)
 			assert(same(store.read(KEY), before), `{name}: the refused record was changed`)
 

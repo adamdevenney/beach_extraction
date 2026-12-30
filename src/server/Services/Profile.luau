@@ -38,10 +38,11 @@ end
 
 -- A loaded profile with an active raid belonged to a server that stopped before settling it. The cause is
 -- unknown, so it counts as a shutdown: equipment and the insured item come back, and other finds were never saved.
-function Profile.recover(profile: Profile)
+-- "DeployFailed" is for a raid the player is known never to have entered.
+function Profile.recover(profile: Profile, outcome: ("DeployFailed" | "Shutdown")?)
 	local raid = profile.holdings.raid
 	if raid then
-		Profile.settle(profile, raid.raidId, "Shutdown")
+		Profile.settle(profile, raid.raidId, outcome or "Shutdown")
 	end
 end
 

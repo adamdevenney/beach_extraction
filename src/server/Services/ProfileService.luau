@@ -12,6 +12,7 @@ local Profile = require(script.Parent.Profile)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local ProfileSession = require(script.Parent.ProfileSession)
 local ProfileStorage = require(script.Parent.ProfileStorage)
+local ProfileTransfer = require(script.Parent.ProfileTransfer)
 
 type Entry = {
 	id: string,
@@ -51,6 +52,15 @@ function ProfileService.useStorage(provider: StorageProvider)
 	storageFor = provider
 end
 
+-- Ends early when shutdown starts, so that no retry sleeps through it.
+local function pause(seconds: number)
+	local wakeAt = Clock.time() + seconds
+	local before = shutdownDeadline
+	while Clock.time() < wakeAt and shutdownDeadline == before do
+		Clock.wait(math.min(0.5, wakeAt - Clock.time()))
+	end
+end
+
 local function newEntry(player: Player): Entry
 	local storage, key = storageFor(player)
 	return {
@@ -59,7 +69,9 @@ local function newEntry(player: Player): Entry
 		deps = {
 			storage = storage,
 			now = Clock.utc,
-			sleep = Clock.wait,
+			sleep = function(seconds)
+				pause(if shutdownDeadline then math.min(seconds, SHUTDOWN_BACKOFF_CAP_SECONDS) else seconds)
+			end,
 			random = function(): number
 				return Clock.between(0, 1)
 			end,
@@ -69,15 +81,6 @@ local function newEntry(player: Player): Entry
 		loading = false,
 		released = false,
 	}
-end
-
--- Ends early when shutdown starts, so that no retry sleeps through it.
-local function pause(seconds: number)
-	local wakeAt = Clock.time() + seconds
-	local before = shutdownDeadline
-	while Clock.time() < wakeAt and shutdownDeadline == before do
-		Clock.wait(math.min(0.5, wakeAt - Clock.time()))
-	end
 end
 
 local function save(player: Player, entry: Entry, closing: boolean): boolean
@@ -170,7 +173,7 @@ function ProfileService.load(player: Player, onStatus: () -> ())
 		if isReleasing(current.key) then
 			reason = "Locked"
 		else
-			session, reason, refused = ProfileSession.open(current.deps, current.key, current.id)
+			session, reason, refused = ProfileSession.open(current.deps, current.key, current.id, player.UserId)
 		end
 		if session or reason ~= "Locked" or Clock.time() > deadline then
 			break
@@ -202,11 +205,13 @@ function ProfileService.status(player: Player): Types.ProfileStatus
 	return if entry then entry.status else "Loading"
 end
 
--- Nil until the profile is loaded, and again once it is released, lost to another server or found invalid.
+-- Nil until the profile is loaded, and again once it is released, lost to another server or found invalid. Also nil while
+-- it is being offered to another server.
 function ProfileService.get(player: Player): Profile.Profile?
 	local entry = entries[player]
 	local session = if entry and not entry.released then entry.session else nil
-	return if session and session.status == "Open" then session.profile else nil
+	local owned = session ~= nil and session.status == "Open" and not session.profile.holdings.sealed
+	return if session and owned then session.profile else nil
 end
 
 -- What the store last confirmed, which may be older than `get`. Read only.
@@ -220,6 +225,17 @@ end
 function ProfileService.commit(player: Player): boolean
 	local entry = entries[player]
 	return entry ~= nil and not entry.released and save(player, entry, false)
+end
+
+-- Yields. Hands the profile to a raid server. Once it succeeds this server can no longer read or save the profile.
+-- After a failure `commit` settles whether it had landed. If `get` then returns the profile, the raid can be settled.
+function ProfileService.offer(player: Player, offer: ProfileTransfer.Offer): (boolean, string?)
+	local entry = entries[player]
+	local session = if entry and not entry.released then entry.session else nil
+	if not session then
+		return false, "NotOwned"
+	end
+	return ProfileTransfer.offer(entry.deps, session, offer)
 end
 
 -- Yields. The profile stays in memory until its final save is settled one way or the other.

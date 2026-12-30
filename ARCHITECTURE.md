@@ -188,24 +188,56 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 |---|---|
 | `Profile` | One player's data in memory. Settlement and crash recovery |
 | `ProfileSchema` | Saved form, migrations, validation. Pure |
-| `ProfileSession` | Lock, revision, retries and write order for one saved profile. Storage and clock are passed in |
+| `ProfileUpdate` | One atomic change to one record, with bounded retries. Reports whether a failed write may still have landed |
+| `ProfileSession` | Lock, claim, revision and write order for one saved profile. Storage and clock are passed in |
+| `TransferRules` | Who may claim, accept, cancel or recover a saved record. Pure, and run again on every `UpdateAsync` attempt |
+| `ProfileTransfer` | Moves a profile between a lobby and a raid server. No live callers yet |
 | `ProfileStorage` | Chooses the store. The only module that uses `DataStoreService` |
 | `ProfileService` | Loads, autosaves and releases each player's profile |
 | `Departure` | Decides between disconnect and shutdown |
 
 **Stores.** Only the development universe (`DEV_UNIVERSE_ID` in `ProfileStorage`) is configured. Live development servers use `Profiles_Dev` and Studio uses `Profiles_Studio`, both keyed `User_<UserId>`. Any other published experience gets errors, so nobody can deploy there until a production store is chosen. A local file with no universe keeps profiles in memory and warns.
 
-**Record.** `{ data, revision, writer, lock = { id, renewedAt } }`. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
+**Record.** `{ data, revision, writer, claim, lock = { id, renewedAt }, transfer, admission, cancelled }`. The last three are optional: see Handoff. `claim` is missing from records saved before 4.4.2A, which load normally. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
 
-**Ownership.** Each load has a unique session id. Claiming the lock, migrating and recovering an old raid are one atomic write. Every later write checks inside `UpdateAsync` that this session wrote last. If not, the write is cancelled and the player is kicked. A lock expires 150s after its last renewal, and every save renews it.
+**Ownership.** Each load has a unique session id. Claiming the lock, migrating and recovering an old raid are one atomic write. That write also saves a `claim`, a GUID made on the server for every call, so two sessions that share an id are told apart and only the newest is valid. Every later write checks inside `UpdateAsync` that the record still holds its claim. If not, the write is cancelled and the player is kicked. Unlocking removes the claim, so nothing written afterwards can be confirmed. A lock expires 150s after its last renewal, and every save renews it.
 
-**Writes.** One at a time per profile, in order. Each has a revision, so repeating a write that may already have landed changes nothing. Five attempts, with backoff from 0.5s to 4s plus jitter. Autosave runs every 30–45s, at random per player. Data is validated before every write, and invalid data is never written. An unexpected error in one write cannot block the next.
+**Handoff.** Built and tested in Milestones 4.4.2 and 4.4.2A, but nothing calls it: every raid still runs in the server the player joined.
+
+| Step | One write does | Lock afterwards |
+|---|---|---|
+| `offer` | Reserves the equipment and adds `transfer` | None |
+| `accept` | Replaces `transfer` with `admission`, `entered = false` | Raid server |
+| `enter` | Sets `entered`. Must be confirmed before control, loot or insurance | Raid server |
+| `cancel`, or loading on a yacht | Removes `transfer`, restores the equipment, remembers the id in `cancelled` | Lobby |
+| Settlement | Removes `admission` | As for any save |
+
+- Accept and cancel compete for the same record, so only one can win. Neither waits for a lock to expire.
+- A crash before `entered` recovers as `DeployFailed`, after it as `Shutdown`.
+- A save that finds its own unanswered offer closes the session instead of overwriting it. Every save carries over record fields it does not change.
+- A record whose ownership fields are malformed or contradict each other is refused and left alone, also by unlocking.
+- **Sealing.** An offer seals the profile in the same step that copies it. `Inventory` then refuses finds, insurance and settlement, even through references taken earlier, and `ProfileService.get` returns nil. Fields outside `holdings` are protected only by `get`, so do not keep a profile across a yield to change them. The seal is lifted when the offer certainly failed, or when a later save lands, because then the offer never can. Finding no offer in the record is not enough: a request without an answer may still land.
+- **After a failed offer** the caller repeats the same offer, or commits and then settles `DeployFailed` if `get` returns the profile. An autosave also resolves the doubt. If the offer had landed, the session closes and `cancel` takes it back.
+- **Entry without an answer** is not confirmed. Repeat it, or settle as `DeployFailed`. A crash in between recovers under either label with the same items, because nothing can be insured before entry is confirmed. No extra request is spent on telling the labels apart.
+
+**Before anything calls the handoff.** None of this is built or proven yet:
+
+- **Rollout.** Servers older than 4.4.2 drop the handoff fields and recover the raid as `Shutdown`. Items stay safe, but the deployment and the cancellation evidence are lost. A new schema version prevents this, because older servers refuse the record and write nothing. It is not raised yet: it would lock players out of older servers and rule out a rollback, for a feature nothing uses. Order: (1) release this layer and restart all servers; (2) release an empty migration together with the integration, with offers switched off; (3) confirm that no older server is left; (4) switch offers on. To roll back, switch offers off, wait until open offers have expired and raids have settled, and never go below the version from step 2.
+- **Clock skew.** Lock expiry, offer expiry and `StaleClaim` compare `os.time()` between servers. A load from a server whose clock runs ahead can cancel a newer offer, which returns the equipment but loses the deployment. A clock 150s ahead can take a live lock, and the old owner is then fenced off. Measure the skew between live servers. If it matters, compare a counter in the record instead of times.
+- **Budget and contention.** Test 12 players deploying at once against the real store, including a new raid server, whose request budget starts small, and throttling. Log `GetRequestBudgetForRequestType` and spread acceptances out if needed.
+- **Identifiers.** Session, transfer and raid ids must be new GUIDs made on a server for each attempt. Never build them from a player or cycle, and never read them from a client or teleport data.
+- **Cycle ownership.** `cycleOwner` must be server-side evidence of which JobId runs the cycle. Without it every acceptance is refused as `CycleUnproven`.
+- **Raid-side loading.** `ProfileService` can only load as a lobby, which cancels an offer. A raid server needs its own load that accepts and adopts the session for autosave and release.
+- **Entry before authority.** Control, loot and insurance wait for `ProfileTransfer.enter` to return true. The store refuses early insurance, but only the caller can hold back control and loot.
+- **Real failures.** Crashes, lost teleports and slow responses have only been simulated. Test them with separate live servers, including whether a late `UpdateAsync` ever replaces a newer record.
+
+**Writes.** One at a time per profile, in order. Each has its own revision within the claim. Only a record with exactly that claim and revision, or the offer itself, proves that a write landed. Five attempts, with backoff from 0.5s to 4s plus jitter. A bug inside a write is not retried and makes the profile invalid. Autosave runs every 30–45s, at random per player. Data is validated before every write, and invalid data is never written. An unexpected error in one write cannot block the next.
 
 **Loading.** A failed load, damaged data or a newer schema version never produces an empty profile and writes nothing. The lobby shows loading, waiting for another session, or a retry button. Deploy stays blocked until the profile is owned.
 
 **Invalid data.** Never retried. If a loaded profile becomes invalid, it stops being usable, the player is asked to rejoin, and the last valid save is kept and unlocked. If saved data cannot be read, the lobby says so and Deploy stays blocked. Logs name the session id, which is the record's `writer`, not the player.
 
-**Leaving.** The profile stays in memory until its final save is confirmed, another server owns it, or 5 minutes pass. Retries back off from 2s to 30s. A quick rejoin to the same server waits for that save. At shutdown all profiles are released side by side with one 25s deadline, and any waiting retry wakes at once.
+**Leaving.** The profile stays in memory until its final save is confirmed, another server owns it, or 5 minutes pass. Retries back off from 2s to 30s. A quick rejoin to the same server waits for that save. At shutdown all profiles are released side by side with one 25s deadline. Any waiting retry wakes at once, and later ones wait 1s at most.
 
 **Schema changes.** Append to `MIGRATIONS` in `ProfileSchema`. The version follows from its length. Do not remove an item definition that players may own without migrating it: profiles with unknown items are refused.
 
@@ -245,7 +277,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
