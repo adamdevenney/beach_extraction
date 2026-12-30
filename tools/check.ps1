@@ -1,9 +1,9 @@
 # check.ps1: local and CI static checks. Never talks to Studio or DataStores.
 # Usage: tools/check.ps1 [tools,sourcemap,build,blockout,analyze,lint,format]   Exit: 0 pass, 1 findings, 2 setup error.
+# Any finding fails. There is no baseline or allowance.
 param(
 	[string[]]$Check = @('tools', 'sourcemap', 'build', 'blockout', 'analyze', 'lint', 'format'),
-	[int]$Show = 10,
-	[switch]$Ratchet
+	[int]$Show = 10
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,9 +15,16 @@ $sources = 'src', 'tests', 'tools/blockout'
 $known = 'tools', 'sourcemap', 'build', 'blockout', 'analyze', 'lint', 'format'
 $Check = @($Check -split ',')
 $unknown = @($Check | Where-Object { $known -notcontains $_ })
-if ($unknown) {
+if ($unknown.Count) {
 	Write-Host "Unknown check: $($unknown -join ', '). Choose from: $($known -join ', ')"
 	exit 2
+}
+# A tool given nothing to read reports success.
+foreach ($source in $sources) {
+	if (-not (Get-ChildItem $source -Recurse -Filter *.luau -ErrorAction SilentlyContinue)) {
+		Write-Host "No Luau files under $source"
+		exit 2
+	}
 }
 
 # Roblox API definitions, pinned to the luau-lsp release in rokit.toml. Update tag and hashes together.
@@ -31,18 +38,20 @@ $defsHashes = @{
 function Invoke-Tool([string]$Exe, [string[]]$Arguments, [string]$Log) {
 	$previous = $ErrorActionPreference
 	$ErrorActionPreference = 'Continue'
+	$global:LASTEXITCODE = $null
 	try {
 		$lines = @(& $Exe @Arguments 2>&1 | ForEach-Object { "$_" })
 		$code = $LASTEXITCODE
 	} finally {
 		$ErrorActionPreference = $previous
 	}
+	if ($null -eq $code) { throw "$Exe did not run" }
 	$lines | Set-Content -Encoding utf8 "$out/$Log.log"
 	return [pscustomobject]@{ Code = $code; Lines = $lines }
 }
 
-function New-Result([int]$Code, [string]$Summary, [string[]]$Detail = @(), [int]$Count = 0) {
-	return [pscustomobject]@{ Code = $Code; Summary = $Summary; Detail = $Detail; Count = $Count }
+function New-Result([int]$Code, [string]$Summary, [string[]]$Detail = @()) {
+	return [pscustomobject]@{ Code = $Code; Summary = $Summary; Detail = $Detail }
 }
 
 function Get-Definitions([string]$Level) {
@@ -71,6 +80,7 @@ function Write-Sourcemaps {
 function Test-Tools {
 	$problems = @()
 	$pins = Select-String -Path rokit.toml -Pattern '^\s*([\w-]+)\s*=\s*"[^@"]+@([^"]+)"'
+	if (-not $pins) { return New-Result 2 'no tool pins found in rokit.toml' }
 	foreach ($pin in $pins) {
 		$name, $version = $pin.Matches[0].Groups[1].Value, $pin.Matches[0].Groups[2].Value
 		if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
@@ -116,7 +126,7 @@ function Test-Analyze {
 		if ($found.Count -gt 0) { $code = [Math]::Max($code, 1) }
 		elseif ($run.Code -ne 0) { $code = 2; $detail += $run.Lines }
 	}
-	return New-Result $code "diagnostics: $($counts -join ', ')" $detail $detail.Count
+	return New-Result $code "diagnostics: $($counts -join ', ')" $detail
 }
 
 function Test-Lint {
@@ -125,14 +135,16 @@ function Test-Lint {
 	$errors = @($found | Where-Object { $_ -match ': error\[' }).Count
 	if ($run.Code -ne 0 -and $found.Count -eq 0) { return New-Result 2 'selene failed' $run.Lines }
 	$code = [int]($found.Count -gt 0)
-	return New-Result $code "$errors error(s), $($found.Count - $errors) warning(s)" $found $found.Count
+	return New-Result $code "$errors error(s), $($found.Count - $errors) warning(s)" $found
 }
 
 function Test-Format {
-	$run = Invoke-Tool stylua (@('--check', '--output-format', 'Json') + $sources) 'format'
-	$files = @($run.Lines | Where-Object { $_.StartsWith('{') } | ForEach-Object { ($_ | ConvertFrom-Json).file })
-	if ($run.Code -ne 0 -and $files.Count -eq 0) { return New-Result 2 'stylua failed' $run.Lines }
-	return New-Result ([int]($files.Count -gt 0)) "$($files.Count) file(s) need formatting" $files $files.Count
+	# Not Json: StyLua 2.7.0 exits 0 on a parse error in that format.
+	$run = Invoke-Tool stylua (@('--check', '--output-format', 'Summary') + $sources) 'format'
+	$files = @($run.Lines | Where-Object { $_ -match '^[^ ].*\.luau$' -and $_ -notmatch '^error:' })
+	if ($run.Code -eq 0) { return New-Result 0 'all files formatted' }
+	if ($run.Code -ne 1 -or $files.Count -eq 0) { return New-Result 2 'stylua failed' $run.Lines }
+	return New-Result 1 "$($files.Count) file(s) need formatting" $files
 }
 
 $steps = [ordered]@{
@@ -146,7 +158,6 @@ $steps = [ordered]@{
 }
 
 $results = [ordered]@{}
-$baseline = if ($Ratchet) { Get-Content -Raw tools/check-baseline.json | ConvertFrom-Json }
 foreach ($name in $steps.Keys) {
 	if ($Check -notcontains $name) { continue }
 	try { $result = & $steps[$name] }
@@ -160,13 +171,11 @@ foreach ($name in $steps.Keys) {
 Write-Host ''
 $results.GetEnumerator() | ForEach-Object {
 	$status = @('PASS', 'FAIL', 'ERROR')[$_.Value.Code]
-	$allowed = if ($Ratchet) { $baseline.($_.Key) }
-	if ($_.Value.Code -eq 1 -and $null -ne $allowed -and $_.Value.Count -le $allowed) {
-		$status = 'BASE'
-		$_.Value.Code = 0
-		$_.Value.Summary += " (known debt, up to $allowed allowed)"
-	}
 	Write-Host ('{0,-6}{1,-10}{2}' -f $status, $_.Key, $_.Value.Summary)
 }
 Write-Host 'Static checks only. The Studio runtime tests are not run (see DEVELOPMENT.md).'
-exit ($results.Values | Measure-Object -Property Code -Maximum).Maximum
+if (-not $results.Count) {
+	Write-Host 'No check ran.'
+	exit 2
+}
+exit [int]($results.Values | Measure-Object -Property Code -Maximum).Maximum

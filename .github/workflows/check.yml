@@ -13,7 +13,7 @@ jobs:
   static:
     # Static analysis and builds only. The Roblox Studio runtime tests do not run here.
     name: Static checks (no Studio tests)
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,9 +38,10 @@ jobs:
           $bin = "$HOME\.rokit\bin"
           $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & "$bin\rokit.exe" authenticate github --token $env:GITHUB_TOKEN
+          if ($LASTEXITCODE -ne 0) { throw 'rokit authenticate failed' }
           & "$bin\rokit.exe" install --no-trust-check
           if ($LASTEXITCODE -ne 0) { throw 'rokit install failed' }
 
-      - name: Run checks against the recorded baseline
+      - name: Run all checks
         shell: powershell
-        run: ./tools/check.ps1 -Ratchet -Show 20; exit $LASTEXITCODE
+        run: ./tools/check.ps1 -Show 20; exit $LASTEXITCODE

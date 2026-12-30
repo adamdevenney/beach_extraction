@@ -273,7 +273,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - **Rollback.** A server without the Milestone 4.2.2 items rejects a profile that holds one, so do not roll back after release.
 - **Devices.** Tunnel traversal, loot, extraction and redeployment passed on an iPhone 17 Pro, before the last canopy and vine corrections. Those were confirmed visually afterwards. Frame rate and memory have not been measured on any phone, and no low-end device has been tried.
 - **Performance.** Desktop frame time in Studio was unchanged, but CPU and GPU times and triangle counts rose over the audit baseline and the cause is not known. Measured before the last corrections, which only shortened vines and thinned one slab.
-- **Tooling.** Strict analysis and lint are clean. Formatting still reports the debt recorded in `tools/check-baseline.json`. CI does not run the Studio tests.
+- **Tooling.** CI enforces builds, analysis, lint and formatting but does not run the Studio tests. Selene uses a hand-kept Roblox global list (`DEVELOPMENT.md`).
 - **Cosmetic.** Deferred foliage intersections are listed in `ART_BACKLOG.md`.
 
 ## Not built yet

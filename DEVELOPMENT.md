@@ -17,40 +17,41 @@ The first `analyze` run downloads Roblox type definitions into `tools/.cache/` a
 ## Run checks
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/check.ps1                  # everything
+powershell -ExecutionPolicy Bypass -File tools/check.ps1                  # everything, the same as CI
 powershell -ExecutionPolicy Bypass -File tools/check.ps1 analyze          # one check
 powershell -ExecutionPolicy Bypass -File tools/check.ps1 lint,format      # several
-powershell -ExecutionPolicy Bypass -File tools/check.ps1 -Ratchet         # what CI runs
 ```
 
-Checks: `tools`, `sourcemap`, `build`, `blockout`, `analyze`, `lint`, `format`. Exit code 0 passes, 1 has findings,
-2 is a setup error. `-Show 50` prints more findings. Full logs are in `tools/build/check/`. Studio is not needed.
+Checks: `tools`, `sourcemap`, `build`, `blockout`, `analyze`, `lint`, `format`. Every finding fails: there is no
+baseline. Exit code 0 passes, 1 has findings, 2 is a setup error. `-Show 50` prints more findings. Full logs are in
+`tools/build/check/`. Studio is not needed.
 
-To format a file you have changed: `stylua path/to/file.luau`. Do not format the whole repository in a feature change.
-
-## Baseline
-
-`tools/check-baseline.json` records the existing debt. With `-Ratchet` (CI), a check fails only if its count rises.
-Lower a number whenever you fix findings, never raise it. Counts can hide one new finding that replaces a fixed one,
-so read the output for files you changed.
-`analyze` is one total across both passes, and `format` counts files, so new issues in an already unformatted file pass. Delete the file and the `-Ratchet` flag once every count is zero.
+To format a file you have changed: `stylua --verify path/to/file.luau`, then run it again. One pass can leave
+nested calls that a second pass rewraps.
 
 ## Studio runtime tests
 
-Neither `check.ps1` nor CI runs them. Start a playtest and run on the server:
+Neither `check.ps1` nor CI runs them. Automated playtests must not use your own developer profile. Before pressing
+Play, set a test profile in the edit-mode command bar:
+
+```lua
+game:GetService("ServerStorage"):SetAttribute("TestProfileId", "qa")
+```
+
+Start a playtest and run on the server:
 
 ```lua
 require(game:GetService("ServerStorage").Tests).run()
 ```
 
-See `ARCHITECTURE.md`, Tests.
+Stop the playtest and set the attribute back to `nil`. See `ARCHITECTURE.md`, Tests.
 
 ## Update tools
 
 1. Change one version in `rokit.toml`, then `rokit install`.
 2. For luau-lsp, also update `$defsTag` and `$defsHashes` in `tools/check.ps1` (`Get-FileHash` on the new files).
 3. For Rokit, update the version and hash in `.github/workflows/check.yml`.
-4. Run all checks and re-record the baseline if the new version counts differently.
+4. Run all checks and fix anything the new version reports.
 
 `selene generate-roblox-std` (0.33.0) fails here with the same `UnknownIssuer` error, and its documentation gives no option
 for a local API dump or another certificate store. Until a pinned `roblox.yml` can be generated elsewhere, Selene uses
