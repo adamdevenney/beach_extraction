@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Reach = require(Shared:WaitForChild("Reach"))
 local LootTable = require(Shared:WaitForChild("Configs"):WaitForChild("LootTable"))
 local Clock = require(script.Parent.Clock)
 local Inventory = require(script.Parent.Inventory)
@@ -23,7 +24,6 @@ export type Deps = {
 
 type Slot = { container: LootWorld.Container, itemId: string, claimedBy: number? }
 
-local MAX_LOOT_DISTANCE = 12
 local MAX_ID_LENGTH = 64
 local INSURE_COOLDOWN_SECONDS = 2 -- each change is a data store write
 
@@ -72,10 +72,13 @@ function LootService.openContainer(
 	local personal = starter ~= nil and starter.id == containerId
 	local slot = if personal then nil else slotsFor(cycleId)[containerId]
 	local position = if slot then slot.container.position elseif personal and starter then starter.position else nil
+	local instance = if slot then slot.container.instance elseif personal and starter then starter.instance else nil
 	if not position then
 		return false, "BadContainer"
-	elseif not WorldQuery.isAliveNear(player, position, MAX_LOOT_DISTANCE) then
+	elseif not WorldQuery.isAliveNear(player, position, Reach.SERVER_DISTANCE) then
 		return false, "TooFar"
+	elseif not WorldQuery.canReach(player, instance) then
+		return false, "Obstructed"
 	elseif personal and not state.starterAvailable then
 		return false, "AlreadyLooted"
 	elseif slot and slot.claimedBy then

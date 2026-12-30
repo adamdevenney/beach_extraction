@@ -21,7 +21,7 @@ local WorldQuery = require(script.Parent.WorldQuery)
 
 export type Deps = {
 	enterYacht: (Player, Types.ActionResult?) -> (),
-	revealPier: (Player, string) -> (),
+	revealExtracts: (Player, string) -> (),
 }
 
 local TIMEOUT_SECONDS = 20 -- covers saving the reservation, finding a place, streaming and loading the character
@@ -62,7 +62,10 @@ local function begin(player: Player, state: Types.PlayerRaidState, deps: Deps, h
 	state.starterAvailable = state.raidNumber == 1
 	state.raidStartedAt = Clock.synced()
 	state.phase = "Looting"
-	Clock.delay(RaidConfig.PIER_REVEAL_SECONDS, deps.revealPier, player, state.raidId)
+	state.extractsRevealed = state.raidNumber > 1
+	if not state.extractsRevealed then
+		Clock.delay(RaidConfig.FIRST_RAID_REVEAL_SECONDS, deps.revealExtracts, player, state.raidId)
+	end
 	RaidStates.push(player, nil)
 end
 

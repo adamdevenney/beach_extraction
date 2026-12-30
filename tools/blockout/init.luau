@@ -15,6 +15,7 @@ local HotelUpper = require(script.HotelUpper)
 local Plaza = require(script.Plaza)
 local Service = require(script.Service)
 local Marina = require(script.Marina)
+local Extraction = require(script.Extraction)
 local Garden = require(script.Garden)
 local Greenery = require(script.Greenery)
 local Ground = require(script.Ground)
@@ -31,8 +32,8 @@ local ResortBlockout = {}
 
 ResortBlockout.VERSION = "0.2.0"
 
--- workspace container -> generated child it must hold (src/server/Services: RaidService, WorldQuery).
-local CONTRACT: { [string]: string } = { Spawns = "Beach", Landmarks = "Yacht", Extracts = "Pier3" }
+-- workspace container -> generated children it must hold (src/server/Services: ExtractionWorld, WorldQuery).
+local CONTRACT: { [string]: { string } } = { Spawns = { "Beach" }, Landmarks = { "Yacht" }, Extracts = Extraction.NAMES }
 -- Studio Baseplate-template parts that overlap the site (name -> ClassName); moved, never deleted.
 local TEMPLATE: { [string]: string } = { Baseplate = "Part", SpawnLocation = "SpawnLocation" }
 
@@ -70,10 +71,10 @@ function ResortBlockout.clear(): number
 			removed += 1
 		end
 	end
-	for folderName, childName in CONTRACT do
+	for folderName, childNames in CONTRACT do
 		local folder = workspace:FindFirstChild(folderName)
 		for _, child in (if folder then folder:GetChildren() else {}) do
-			if child.Name == childName and isGenerated(child) then
+			if table.find(childNames, child.Name) and isGenerated(child) then
 				child:Destroy()
 				removed += 1
 			end
@@ -94,9 +95,9 @@ local function construct(): Model
 		landmarks = container("Landmarks"),
 		extracts = container("Extracts"),
 	}
-	for folderName, childName in CONTRACT do
+	for folderName, childNames in CONTRACT do
 		for _, child in container(folderName):GetChildren() do
-			if child.Name == childName then
+			if table.find(childNames, child.Name) then
 				displace(child)
 			end
 		end
@@ -132,6 +133,7 @@ local function construct(): Model
 	Ground.write()
 	root.Parent = workspace
 	Placement.build(ctx.spawns, root)
+	Extraction.build(ctx.extracts)
 
 	local yacht = ctx.landmarks:FindFirstChild("Yacht")
 	if yacht and yacht:IsA("Model") then
@@ -169,6 +171,7 @@ function ResortBlockout.validate(): number
 		table.move(issues, 1, #issues, #report.issues + 1, report.issues)
 	end
 	add(Placement.validate())
+	add(Extraction.validate(Placement.walkable))
 	add(Clearance.run(workspace:FindFirstChild("ResortBlockout") or workspace))
 	print(`[ResortBlockout] {parts} parts ({solid} collidable)`)
 	for _, line in report.passed do
@@ -202,6 +205,17 @@ function ResortBlockout.place(): number
 	assert(root and isGenerated(root), "[ResortBlockout] build the resort first")
 	local recording = ChangeHistoryService:TryBeginRecording("ResortBlockout placement")
 	Placement.build(container("Spawns"), root)
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	return ResortBlockout.validate()
+end
+
+-- Rebuilds only the extraction markers other than Pier 3. Yields while it checks that each can be reached.
+function ResortBlockout.extracts(): number
+	assert(not RunService:IsRunning(), "[ResortBlockout] stop the playtest: extracts runs in edit mode")
+	local recording = ChangeHistoryService:TryBeginRecording("ResortBlockout extractions")
+	Extraction.build(container("Extracts"))
 	if recording then
 		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
 	end

@@ -10,7 +10,7 @@ local Occupations = require(Configs:WaitForChild("Occupations"))
 local Profile = require(script.Parent.Profile)
 
 type SavedItem = { uid: string, itemId: string }
-type Data = { [string]: any }
+export type Data = { [string]: any }
 export type Migration = (Data) -> Data
 
 local MAX_ID_LENGTH = 64

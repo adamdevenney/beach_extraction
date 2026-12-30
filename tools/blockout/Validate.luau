@@ -11,7 +11,7 @@ local Validate = {}
 export type Report = { passed: { string }, issues: { string }, routes: { [string]: number } }
 
 local SUITCASE_REACH = 12 -- LootService.MAX_LOOT_DISTANCE
-local EXTRACT_RADIUS = 14 -- RaidService.EXTRACT_RADIUS
+local EXTRACT_RADIUS = 14 -- Pier3 radius in Configs/Destinations/Resort.luau
 local HRP_HEIGHT = 3 -- HumanoidRootPart centre above the floor (R15)
 
 local solidRay = RaycastParams.new()

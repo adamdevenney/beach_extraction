@@ -25,15 +25,18 @@ Launch with one destination. Keep the existing hotel, beach, pool, service corri
 | Start | Fresh timed instance with a 90-second deployment window from the first arrival. Nobody re-enters a raid they have finished. Start with one player. No full-lobby requirement. |
 | Arrival | Spread players over the resort, out of sight of opponents and away from the exit. Never arrive in danger: wait, or return to the yacht with nothing lost. A first raid starts on the beach when it is safe. |
 | Party | Choose a destination as a squad. Spawn together, away from hostile sightlines. Friendly fire off. Teammates can revive downed players before elimination. |
-| Duration | 8 minutes for a full raid, shared by everyone in it. Joining, leaving and dying never change the deadline. Anyone not aboard at zero misses the boat, with the same losses as death. Allow an early first escape in 2–4 minutes. |
+| Duration | 8 minutes for a full raid, shared by everyone in it. Joining, leaving and dying never change the deadline. Anyone who has not extracted at zero is left behind, with the same losses as death. Allow an early first escape in 2–4 minutes. |
+| Extraction | Pier 3 is always open. Each raid adds two of three alternatives: a scheduled rooftop helicopter, a concealed cove boat and a service dock boat called by radio. All are free, need no occupation or squad, and take any number of players. Everyone sees the same schedule. Faster boarding goes with a narrower chance. |
 | Finish | Resolve each player independently. Show kept, lost and banked items immediately. Offer redeploy, yacht or optional squad spectating. |
+
+Provisional extraction timings to test: Pier 3 boards in 12 seconds. The rooftop opens 150–270 seconds in, is announced 60 seconds before, stays 90 seconds and boards in 8. The cove boards in 18. The service dock boat arrives 30 seconds after a call and boards in 12.
 
 Keep the geography learnable. Vary loot, patrols, accessible rooms and exit availability. Scale resources and spawn spacing with population. Test these phases as pacing targets.
 
 1. **0–0:20** — Orient at the beach and spot the first objective.
 2. **0:20–3:30** — Take the fast exposed pool deck or longer sheltered service route. Noise raises local security alert. Show suspicion before pursuit and allow escape.
 3. **3:30–6:00** — A forecast squall or blackout changes which route is attractive. Signal hazards visually and audibly. Keep a reachable exit.
-4. **6:00–8:00** — Final boarding. Test a 15-second hold with clear progress and cancellation. Start with Pier 3, then add a second exit such as a rooftop helipad. Avoid a position that controls both.
+4. **6:00–8:00** — Final boarding. Boarding takes 8–18 seconds inside a marked area, with clear progress and cancellation. Avoid a position that controls two exits.
 
 ## 4. Ownership and loss
 
@@ -61,7 +64,7 @@ Acquire gear by scavenging, crafting and buying from traders. Trade protection f
 
 ## 7. Art and performance
 
-Aim for grounded realism. Use human proportions, curved ivory balconies, salt-worn steel, faded coral canvas and deep petrol lettering. Reserve rescue orange and a boat symbol for exits. Repeat the punched corner of a ferry ticket on keycards and menus. Suggest a hurried evacuation with interrupted activities such as an abandoned breakfast.
+Aim for grounded realism. Use human proportions, curved ivory balconies, salt-worn steel, faded coral canvas and deep petrol lettering. Reserve rescue orange and a boat symbol for exits, whatever vehicle serves them. Repeat the punched corner of a ferry ticket on keycards and menus. Suggest a hurried evacuation with interrupted activities such as an abandoned breakfast.
 
 Check silhouettes and scale at player height before repeating assets. Compare fixed views from beach, hotel, pool and pier. Test touch reach, adjustable controls, reduced camera shake, subtitles and non-colour cues.
 
@@ -73,6 +76,6 @@ Offer Low through Ultra settings. Scale decorative foliage, particles, reflectio
 2. **First complete loop.** Yacht → Deploy → beach → watch → pouch → Pier 3 → results → yacht. Verify on touch and keyboard. No automatic redeployment or duplicate rewards.
 3. **Persistence.** Rejoin after success and death. Test interrupted saves, repeated settlement and two players contesting one ordinary pickup. Each item must have exactly one owner.
 4. **Combat and co-op.** Add a guard, firearm, melee and revive. Test solo, squad and rival encounters. Confirm both routes remain viable.
-5. **Replayability.** Add one changing event and a second exit. Measure first-minute quits, voluntary second raids and day-1, day-7 and day-28 returns by device and party size.
+5. **Replayability.** Add one changing event. Measure first-minute quits, voluntary second raids and day-1, day-7 and day-28 returns by device and party size.
 
 Treat timings, capacities and hardware targets as playtest hypotheses. Record observed results separately.

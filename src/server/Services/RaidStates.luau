@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
+local ExtractionService = require(script.Parent.ExtractionService)
 local ProfileService = require(script.Parent.ProfileService)
 local RaidCycle = require(script.Parent.RaidCycle)
 
@@ -27,9 +28,10 @@ function RaidStates.new(phase: Types.RaidPhase): Types.PlayerRaidState
 		occupation = Occupations.DEFAULT,
 		inventory = nil,
 		starterAvailable = false,
-		pierRevealed = false,
+		extractsRevealed = false,
+		extracts = nil,
 		raidStartedAt = 0,
-		boardingEndsAt = nil,
+		boarding = nil,
 		lastRaid = nil,
 	}
 end
@@ -44,6 +46,7 @@ function RaidStates.push(player: Player, result: Types.ActionResult?)
 	if state and player.Parent then
 		state.profile = ProfileService.status(player)
 		state.cycle = RaidCycle.snapshot()
+		state.extracts = if RaidStates.isInPlay(state) then ExtractionService.views(state.cycleId) else nil
 		state.deployBlock = if state.phase == "Yacht" then RaidCycle.blockReason(player.UserId) else nil
 		RaidStates.send(Remotes.RaidStateUpdated, player, state, result)
 	end
@@ -60,11 +63,6 @@ function RaidStates.showResults(player: Player, state: Types.PlayerRaidState, su
 		RaidStates.send(Remotes.RaidResults, player, summary)
 		RaidStates.push(player, nil)
 	end
-end
-
-function RaidStates.showPier(player: Player, position: Vector3?)
-	local marker: Types.PierMarker = { visible = position ~= nil, position = position }
-	RaidStates.send(Remotes.PierMarkerUpdated, player, marker)
 end
 
 return RaidStates

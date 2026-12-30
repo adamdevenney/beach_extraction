@@ -15,9 +15,7 @@ RaidConfig.ADMISSION_WINDOW = 90
 RaidConfig.MAX_PARTICIPANTS = 12
 RaidConfig.MIN_PARTICIPANTS = 1
 
-RaidConfig.PIER_REVEAL_SECONDS = 50 -- GDD: a clear Pier 3 route by 60s
-RaidConfig.BOARDING_SECONDS = 5
-RaidConfig.EXTRACT_RADIUS = 14
+RaidConfig.FIRST_RAID_REVEAL_SECONDS = 50 -- a first raid sees its extractions after the suitcase. GDD: by 60s
 
 -- HUD escalation, by time left.
 RaidConfig.WARNING_REMAINING = 120
@@ -25,17 +23,17 @@ RaidConfig.FINAL_REMAINING = 60
 RaidConfig.CRITICAL_REMAINING = 30
 
 RaidConfig.EVENTS = {
-	{ id = "DeploymentOpen", remaining = RaidConfig.DURATION, message = "The last boat leaves in 8 minutes" },
+	{ id = "DeploymentOpen", remaining = RaidConfig.DURATION, message = "The evacuation ends in 8 minutes" },
 	{
 		id = "DeploymentClosed",
 		remaining = RaidConfig.DURATION - RaidConfig.ADMISSION_WINDOW,
 		message = "Deployment closed. No one else is coming",
 	},
 	{ id = "WeatherDeteriorating", remaining = 240, message = "The weather is turning" },
-	{ id = "EvacuationWarning", remaining = RaidConfig.WARNING_REMAINING, message = "Emergency evacuation. Head for Pier 3" },
+	{ id = "EvacuationWarning", remaining = RaidConfig.WARNING_REMAINING, message = "Emergency evacuation. Get to an extraction" },
 	{ id = "FinalEvacuation", remaining = RaidConfig.FINAL_REMAINING, message = "Final evacuation. One minute left" },
 	{ id = "CriticalBoarding", remaining = RaidConfig.CRITICAL_REMAINING, message = "Board now" },
-	{ id = "RaidExpired", remaining = 0, message = "The last boat has left" },
+	{ id = "RaidExpired", remaining = 0, message = "The evacuation is over" },
 } :: { RaidEvent }
 
 return RaidConfig

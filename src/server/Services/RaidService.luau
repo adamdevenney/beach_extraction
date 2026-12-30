@@ -7,9 +7,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
+local Reach = require(Shared:WaitForChild("Reach"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
+local Boarding = require(script.Parent.Boarding)
 local Clock = require(script.Parent.Clock)
+local ExtractionService = require(script.Parent.ExtractionService)
 local Inventory = require(script.Parent.Inventory)
 local LootService = require(script.Parent.LootService)
 local ProfileService = require(script.Parent.ProfileService)
@@ -18,12 +21,14 @@ local RaidDeploy = require(script.Parent.RaidDeploy)
 local RaidExit = require(script.Parent.RaidExit)
 local RaidStates = require(script.Parent.RaidStates)
 local RequestGuard = require(script.Parent.RequestGuard)
+local StashService = require(script.Parent.StashService)
 local WorldQuery = require(script.Parent.WorldQuery)
 
 local RaidService = {}
 
 local states = RaidStates.byPlayer
 local push = RaidStates.push
+
 
 local broadcastQueued = false
 
@@ -57,9 +62,13 @@ RaidCycle.on("RaidEnded", function()
 	LootService.resetWorld()
 end)
 
-local function pierPosition(): Vector3?
-	return WorldQuery.extracts()[1]
-end
+ExtractionService.onChanged(function(cycleId: string)
+	for player, state in table.clone(states) do
+		if state.cycleId == cycleId and RaidStates.isInPlay(state) then
+			push(player, nil)
+		end
+	end
+end)
 
 local function enterYacht(player: Player, result: Types.ActionResult?)
 	local previous = states[player]
@@ -70,34 +79,15 @@ local function enterYacht(player: Player, result: Types.ActionResult?)
 	push(player, result)
 end
 
-local function revealPier(player: Player, raidId: string)
+local function revealExtracts(player: Player, raidId: string)
 	local state = states[player]
-	if not state or state.raidId ~= raidId or state.phase ~= "Looting" then
-		return
-	end
-	state.pierRevealed = true
-	RaidStates.showPier(player, pierPosition())
-	push(player, nil)
-end
-
-local function completeExtract(player: Player, raidId: string)
-	local state = states[player]
-	local completesAt = if state then state.boardingEndsAt else nil
-	if not state or state.raidId ~= raidId or state.phase ~= "Boarding" or not completesAt then
-		return -- died, left or already settled during boarding
-	end
-	local early = completesAt - Clock.synced() -- timers and server time are different clocks
-	if early > 0 then
-		Clock.delay(early, completeExtract, player, raidId)
-	elseif RaidExit.hasBoarded(player, state) then
-		RaidExit.finish(player, state, "Extracted", nil)
-	else
-		state.phase, state.boardingEndsAt = "Looting", nil
+	if state and state.raidId == raidId and RaidStates.isInPlay(state) then
+		state.extractsRevealed = true
 		push(player, nil)
 	end
 end
 
-local deployDeps: RaidDeploy.Deps = { enterYacht = enterYacht, revealPier = revealPier }
+local deployDeps: RaidDeploy.Deps = { enterYacht = enterYacht, revealExtracts = revealExtracts }
 
 local function loadProfile(player: Player)
 	ProfileService.load(player, function()
@@ -135,20 +125,41 @@ function RaidService.deploy(player: Player): (boolean, string?)
 	return true, nil
 end
 
-function RaidService.startExtract(player: Player): (boolean, string?)
+function RaidService.startExtract(player: Player, extractId: unknown, raidId: unknown): (boolean, string?)
 	local state = states[player]
-	if not state or state.phase ~= "Looting" or not state.pierRevealed then
+	if not state then
 		return false, "NotReady"
-	elseif not WorldQuery.isAliveNear(player, pierPosition(), RaidConfig.EXTRACT_RADIUS) then
+	elseif raidId ~= state.raidId then
+		return false, "OldRaid"
+	end
+	return Boarding.start(player, state, extractId, function(boarded: boolean)
+		if states[player] ~= state then
+			return
+		elseif boarded then
+			RaidExit.finish(player, state, "Extracted", nil)
+		else
+			state.phase, state.boarding = "Looting", nil
+			push(player, nil)
+		end
+	end)
+end
+
+function RaidService.callExtract(player: Player, extractId: unknown, raidId: unknown): (boolean, string?)
+	local state = states[player]
+	if not state or state.phase ~= "Looting" then
+		return false, "NotReady"
+	elseif raidId ~= state.raidId then
+		return false, "OldRaid"
+	end
+	local radio, instance = ExtractionService.radio(state.cycleId, extractId)
+	if not radio then
+		return false, "BadExtract"
+	elseif not WorldQuery.isAliveNear(player, radio, Reach.SERVER_DISTANCE) then
 		return false, "TooFar"
+	elseif not WorldQuery.canReach(player, instance) then
+		return false, "Obstructed"
 	end
-	local completesAt, deadline = Clock.synced() + RaidConfig.BOARDING_SECONDS, RaidCycle.endsAt(state.cycleId)
-	if not deadline or completesAt > deadline then
-		return false, "TooLate"
-	end
-	state.phase, state.boardingEndsAt = "Boarding", completesAt
-	Clock.delay(RaidConfig.BOARDING_SECONDS, completeExtract, player, state.raidId)
-	return true, nil
+	return ExtractionService.activate(state.cycleId, extractId)
 end
 
 function RaidService.returnToYacht(player: Player): (boolean, string?)
@@ -169,6 +180,7 @@ end
 
 function RaidService.start()
 	Players.CharacterAutoLoads = false
+	ExtractionService.start()
 	LootService.start({
 		getState = function(player: Player): Types.PlayerRaidState?
 			return states[player]
@@ -176,16 +188,18 @@ function RaidService.start()
 		push = push,
 	})
 
-	local function handle(remote: RemoteEvent, action: string, handler: (Player) -> (boolean, string?))
-		remote.OnServerEvent:Connect(function(player: Player, requestId: unknown)
+	local function handle(remote: RemoteEvent, action: string, handler: (Player, unknown, unknown) -> (boolean, string?))
+		remote.OnServerEvent:Connect(function(player: Player, requestId: unknown, first: unknown, second: unknown)
 			RequestGuard.run(player, requestId, action, push, function()
-				return handler(player)
+				return handler(player, first, second)
 			end)
 		end)
 	end
 	handle(Remotes.Deploy, "Deploy", RaidService.deploy)
 	handle(Remotes.StartExtract, "StartExtract", RaidService.startExtract)
+	handle(Remotes.CallExtract, "CallExtract", RaidService.callExtract)
 	handle(Remotes.ReturnToYacht, "ReturnToYacht", RaidService.returnToYacht)
+	handle(Remotes.OpenStash, "OpenStash", StashService.open)
 
 	Players.PlayerAdded:Connect(RaidService.join)
 	for _, player in Players:GetPlayers() do

@@ -25,13 +25,15 @@ local Remotes = {
 	Deploy = resolve("Deploy"), -- (requestId)
 	OpenContainer = resolve("OpenContainer"), -- (requestId, containerId, raidId) raidId rejects requests from an earlier raid
 	InsureItem = resolve("InsureItem"), -- (requestId, itemUid?) nil = one-tap: most valuable eligible item
-	StartExtract = resolve("StartExtract"), -- (requestId)
+	StartExtract = resolve("StartExtract"), -- (requestId, extractId, raidId)
+	CallExtract = resolve("CallExtract"), -- (requestId, extractId, raidId) use the radio
 	ReturnToYacht = resolve("ReturnToYacht"), -- (requestId) leave the results screen
+	OpenStash = resolve("OpenStash"), -- (requestId) on the yacht only
 
 	-- Server -> client.
 	RaidStateUpdated = resolve("RaidStateUpdated"), -- (PlayerRaidState, ActionResult?)
-	PierMarkerUpdated = resolve("PierMarkerUpdated"), -- (PierMarker)
 	RaidResults = resolve("RaidResults"), -- (RaidSummary)
+	StashUpdated = resolve("StashUpdated"), -- (StashView) the player's own confirmed stash
 	RaidEvent = resolve("RaidEvent"), -- (eventId from RaidConfig.EVENTS)
 }
 

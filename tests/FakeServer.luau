@@ -75,8 +75,10 @@ function FakeServer.new(store: any)
 	end
 	CharacterService.remove = function() end
 	local WorldQuery = require(modules.WorldQuery) :: any
-	WorldQuery.position = function()
-		return Vector3.zero
+	-- Pier 3 is at the origin and the other extractions far away. player.zone says which one the player stands in.
+	local places: { [string]: Vector3 } = { Rooftop = Vector3.new(0, 0, 50000), Cove = Vector3.new(0, 0, 60000), ServiceDock = Vector3.new(0, 0, 70000) }
+	WorldQuery.position = function(_, name, child)
+		return (places[name] or Vector3.zero) + (if child == "Radio" then Vector3.new(0, 0, 30) else Vector3.zero)
 	end
 	WorldQuery.humanoid = humanoid
 	WorldQuery.root = function(player)
@@ -85,9 +87,19 @@ function FakeServer.new(store: any)
 	WorldQuery.isNear = function(root)
 		return root ~= nil and root.atPier
 	end
+	WorldQuery.isInZone = function(root, center)
+		return root ~= nil and root.atPier and center == (places[root.zone] or Vector3.zero)
+	end
 	WorldQuery.isAliveNear = function(player, target, radius)
 		local near = if target == Vector3.zero then player.atPier else (player.Position - target).Magnitude <= radius
 		return player.alive and near and not player.characterGone
+	end
+
+	WorldQuery.part = function()
+		return nil
+	end
+	WorldQuery.canReach = function(player)
+		return not player.walledOff
 	end
 
 	-- A line of arrival points far apart, and one container of each kind of place. Tests may replace either list.
@@ -123,6 +135,17 @@ function FakeServer.new(store: any)
 		container.opened = opened
 	end
 
+	local shown: { [string]: string } = {}
+	local ExtractionWorld = require(modules.ExtractionWorld) :: any
+	ExtractionWorld.show = function(marker, status)
+		shown[marker] = status
+	end
+	local overrides: any = {}
+	local StudioOverrides = require(modules.StudioOverrides) :: any
+	StudioOverrides.extraction = function()
+		return overrides
+	end
+
 	local RaidStates = require(modules.RaidStates) :: any
 	local results: { any } = {}
 	local events: { any } = {}
@@ -133,6 +156,10 @@ function FakeServer.new(store: any)
 			table.insert(results, result)
 		elseif remote.Name == "RaidEvent" then
 			table.insert(events, { player = player, id = payload })
+		elseif remote.Name == "RaidStateUpdated" then
+			player.seen = payload.extracts
+		elseif remote.Name == "StashUpdated" then
+			player.stash = payload
 		end
 	end
 	local ProfileService = require(modules.ProfileService) :: any
@@ -153,11 +180,16 @@ function FakeServer.new(store: any)
 		spawns = require(modules.SpawnService) :: any,
 		spawnWorld = SpawnWorld,
 		query = WorldQuery,
+		extraction = require(modules.ExtractionService) :: any,
+		overrides = overrides, -- set before the first deployment of a raid: alternatives, opensAfter
+		shown = shown, -- marker -> status in the map
+		places = places,
 		spots = spots,
 		containers = containers,
 		events = events, -- every timeline event sent to a client
 		loot = require(modules.LootService) :: any,
 		guard = require(modules.RequestGuard) :: any,
+		stash = require(modules.StashService) :: any,
 		results = results, -- every summary sent to a client, as it was when sent
 	}
 
@@ -226,10 +258,15 @@ function FakeServer.new(store: any)
 		return server.loot.insureItem(player, server.state(player), uid)
 	end
 
+	-- Starts boarding where the player stands: player.zone, or Pier 3.
+	function server.board(player: any, id: string?): (boolean, string?)
+		return RaidService.startExtract(player, id or player.zone or "Pier3", server.state(player).raidId)
+	end
+
 	function server.extract(player: any)
 		store.advance(50)
-		assert(RaidService.startExtract(player))
-		store.advance(5)
+		assert(server.board(player))
+		store.advance(12)
 	end
 
 	return server

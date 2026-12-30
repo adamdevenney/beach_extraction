@@ -45,12 +45,12 @@ return {
 	["boarding must be able to finish by the deadline"] = function()
 		local store, server, player, knife = start()
 		local late = server.startRaid("B")
-		store.advance(DURATION - 5)
-		assert(server.raids.startExtract(player), "boarding that ends exactly on the deadline was refused")
+		store.advance(DURATION - 12)
+		assert(server.board(player), "boarding that ends exactly on the deadline was refused")
 		store.advance(0.1)
-		local ok, reason = server.raids.startExtract(late)
+		local ok, reason = server.board(late)
 		assert(not ok and reason == "TooLate" and server.state(late).phase == "Looting", reason)
-		store.advance(5)
+		store.advance(12)
 		outcome(player, "Extracted")
 		outcome(late, "MissedExtraction")
 		saved(store, "A", { knife })
@@ -58,8 +58,8 @@ return {
 	end,
 	["boarding that finished in time counts when its callback is late"] = function()
 		local store, server, player, knife = start()
-		store.advance(DURATION - 6)
-		assert(server.raids.startExtract(player))
+		store.advance(DURATION - 13)
+		assert(server.board(player))
 		store.state.clock += 60
 		server.cycle.admit(-1) -- processes the deadline before any waiting timer
 		outcome(player, "Extracted")
@@ -69,8 +69,8 @@ return {
 	end,
 	["leaving the pier while boarding misses the boat"] = function()
 		local store, server, player = start()
-		store.advance(DURATION - 6)
-		assert(server.raids.startExtract(player))
+		store.advance(DURATION - 13)
+		assert(server.board(player))
 		player.atPier = false
 		store.state.clock += 60
 		server.cycle.admit(-1)
@@ -79,10 +79,10 @@ return {
 		outcome(player, "MissedExtraction")
 	end,
 	["dying before boarding finishes is a death, after it is an extraction"] = function()
-		for _, case in { { at = 4.9, outcome = "Died" }, { at = 5, outcome = "Extracted" } } do
+		for _, case in { { at = 11.9, outcome = "Died" }, { at = 12, outcome = "Extracted" } } do
 			local store, server, player = start()
-			store.advance(DURATION - 5)
-			assert(server.raids.startExtract(player))
+			store.advance(DURATION - 12)
+			assert(server.board(player))
 			store.state.clock += case.at
 			player.alive = false
 			player.Died.fire()

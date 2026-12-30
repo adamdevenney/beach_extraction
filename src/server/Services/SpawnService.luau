@@ -5,9 +5,9 @@
 local Configs = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Configs")
 local Config = require(Configs:WaitForChild("SpawnConfig"))
 local Clock = require(script.Parent.Clock)
+local ExtractionService = require(script.Parent.ExtractionService)
 local LootWorld = require(script.Parent.LootWorld)
 local SpawnWorld = require(script.Parent.SpawnWorld)
-local WorldQuery = require(script.Parent.WorldQuery)
 
 export type Request = {
 	userId: number,
@@ -33,7 +33,7 @@ function SpawnService.score(spot: SpawnWorld.Spot, enemies: { Vector3 }, loot: {
 	local at = spot.cframe.Position
 	local sinceUsed = Clock.time() - (usedAt[spot.id] or -math.huge)
 	local enemyDistance = nearest(at, enemies)
-	local extractDistance = nearest(at, WorldQuery.extracts())
+	local extractDistance = nearest(at, ExtractionService.positions())
 	if
 		sinceUsed < Config.REUSE_SECONDS
 		or enemyDistance < Config.MIN_ENEMY_DISTANCE

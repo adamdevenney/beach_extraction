@@ -62,7 +62,7 @@ return {
 	["the nearest of several extractions keeps arrivals away"] = function()
 		local _, server = start({ 300 })
 		local extracts = { Vector3.zero, Vector3.new(350, 0, 0) }
-		server.query.extracts = function()
+		server.extraction.positions = function()
 			return extracts
 		end
 		assert(reserve(server, 1) == nil, "arrived beside the second extraction")

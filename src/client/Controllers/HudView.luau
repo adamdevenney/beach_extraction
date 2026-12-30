@@ -1,5 +1,5 @@
 --!strict
--- HudView.luau: builds the HUD instances (yacht lobby, raid buttons, results panel, Pier 3 marker).
+-- HudView.luau: builds the HUD instances (yacht lobby, raid buttons, results panel).
 -- Layout and palette only, no game logic. Every button is at least 64px so thumbs can hit it.
 
 local UserInputService = game:GetService("UserInputService")
@@ -18,6 +18,7 @@ export type Hud = {
 	toast: TextLabel,
 	lobby: Frame,
 	deployButton: TextButton,
+	stashButton: TextButton,
 	saveStatus: TextLabel,
 	insureButton: TextButton,
 	bagButton: TextButton,
@@ -33,9 +34,13 @@ local HudView = {}
 HudView.BOAT = "⛴"
 HudView.IVORY = IVORY
 HudView.PETROL = PETROL
+HudView.RESCUE = RESCUE
 
--- Shows "[F] " style hints only when a keyboard is present.
-function HudView.key(k: string): string
+-- Shows "[F] " style hints for the device in use. `pad` is the gamepad button, for actions that have one.
+function HudView.key(k: string, pad: string?): string
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		return if pad then `({pad}) ` else ""
+	end
 	return if UserInputService.KeyboardEnabled then `[{k}] ` else ""
 end
 
@@ -80,7 +85,7 @@ function HudView.capText(target: TextLabel | TextButton, maxSize: number)
 	limit.Parent = target
 end
 
-local function buildLobby(gui: ScreenGui): (Frame, TextButton, TextLabel)
+local function buildLobby(gui: ScreenGui): (Frame, TextButton, TextButton, TextLabel)
 	local lobby = Instance.new("Frame")
 	lobby.Name, lobby.Size, lobby.BackgroundTransparency, lobby.Visible = "Lobby", UDim2.fromScale(1, 1), 1, false
 	lobby.Parent = gui
@@ -106,15 +111,21 @@ local function buildLobby(gui: ScreenGui): (Frame, TextButton, TextLabel)
 		line.TextXAlignment = Enum.TextXAlignment.Left
 		HudView.capText(line, 20)
 	end
-	local deployButton = HudView.button(card, "", UDim2.new(1, -32, 0, 80), UDim2.fromOffset(16, 120), PETROL)
+	local deployButton = HudView.button(card, "", UDim2.new(1, -152, 0, 80), UDim2.fromOffset(16, 120), PETROL)
 	deployButton.Name = "Deploy"
 	HudView.capText(deployButton, 36)
+	local stashButton = HudView.button(card, "", UDim2.fromOffset(108, 80), UDim2.new(1, -124, 0, 120), IVORY)
+	stashButton.Name, stashButton.TextColor3, stashButton.Visible = "Stash", PETROL, false
+	HudView.capText(stashButton, 22)
+	local edge = Instance.new("UIStroke")
+	edge.ApplyStrokeMode, edge.Color, edge.Thickness = Enum.ApplyStrokeMode.Border, PETROL, 2
+	edge.Parent = stashButton
 	local saveStatus = HudView.text(lobby, "", UDim2.new(1, -32, 0, 56), UDim2.new(0.5, 0, 1, -240))
 	saveStatus.AnchorPoint, saveStatus.BackgroundColor3 = Vector2.new(0.5, 1), IVORY
 	Instance.new("UICorner").Parent = saveStatus
 	width:Clone().Parent = saveStatus
 	HudView.capText(saveStatus, 20)
-	return lobby, deployButton, saveStatus
+	return lobby, deployButton, stashButton, saveStatus
 end
 
 function HudView.build(playerGui: Instance): Hud
@@ -127,7 +138,7 @@ function HudView.build(playerGui: Instance): Hud
 	local toast = HudView.text(gui, "", UDim2.new(0.5, 0, 0, 36), UDim2.new(0.25, 0, 0, 56))
 	toast.TextStrokeColor3, toast.TextStrokeTransparency = IVORY, 0.2
 
-	local lobby, deployButton, saveStatus = buildLobby(gui)
+	local lobby, deployButton, stashButton, saveStatus = buildLobby(gui)
 
 	-- Bottom-right thumb zone, clear of the touch jump button. Board is the only rescue-orange control.
 	local bagButton = HudView.button(gui, "", UDim2.fromOffset(150, 72), UDim2.new(), PETROL)
@@ -151,9 +162,9 @@ function HudView.build(playerGui: Instance): Hud
 	local resultTitle = HudView.text(resultPanel, "", UDim2.fromScale(0.9, 0.16), UDim2.fromScale(0.05, 0.05))
 	resultTitle.Font = Enum.Font.GothamBold
 	HudView.capText(resultTitle, 40)
-	local resultBody = HudView.text(resultPanel, "", UDim2.fromScale(0.9, 0.42), UDim2.fromScale(0.05, 0.24))
+	local resultBody = HudView.text(resultPanel, "", UDim2.fromScale(0.9, 0.46), UDim2.fromScale(0.05, 0.23))
 	HudView.capText(resultBody, 24)
-	local returnButton = HudView.button(resultPanel, `{HudView.key("Enter")}Return to Yacht`,
+	local returnButton = HudView.button(resultPanel, `{HudView.key("Enter", "Y")}Return to Yacht`,
 		UDim2.fromScale(0.5, 0.2), UDim2.new(0.5, 0, 1, -12), PETROL)
 	returnButton.AnchorPoint = Vector2.new(0.5, 1)
 	HudView.capText(returnButton, 28)
@@ -163,6 +174,7 @@ function HudView.build(playerGui: Instance): Hud
 		toast = toast,
 		lobby = lobby,
 		deployButton = deployButton,
+		stashButton = stashButton,
 		saveStatus = saveStatus,
 		insureButton = insureButton,
 		bagButton = bagButton,
@@ -172,21 +184,6 @@ function HudView.build(playerGui: Instance): Hud
 		resultBody = resultBody,
 		returnButton = returnButton,
 	}
-end
-
--- A client-only, non-colliding anchor with a rescue-orange "⛴ PIER 3" tag above the exit.
-function HudView.pierMarker(position: Vector3): Part
-	local anchor = Instance.new("Part")
-	anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
-	anchor.Transparency, anchor.Size = 1, Vector3.one
-	anchor.Position = position + Vector3.new(0, 8, 0)
-	local billboard = Instance.new("BillboardGui")
-	billboard.Size, billboard.AlwaysOnTop = UDim2.fromOffset(140, 44), true
-	billboard.Parent = anchor
-	local tag = HudView.text(billboard, `{HudView.BOAT} PIER 3`, UDim2.fromScale(1, 1), UDim2.new())
-	tag.BackgroundTransparency, tag.BackgroundColor3, tag.TextColor3 = 0, RESCUE, IVORY
-	anchor.Parent = workspace
-	return anchor
 end
 
 return HudView

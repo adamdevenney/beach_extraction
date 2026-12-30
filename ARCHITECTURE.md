@@ -6,9 +6,9 @@ GDD.md governs design and CLAUDE.md governs working rules. This file describes w
 
 | Source | Studio location | Contents |
 |---|---|---|
-| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/SpawnConfig` |
+| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Reach`, `Configs/MarkerConfig`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/SpawnConfig` |
 | `src/server` | `ServerScriptService.Server` (Script) | `init.server.luau`, `Services/*` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView`, `Controllers/ExtractView`, `Controllers/BoardButton`, `Controllers/ResultsView`, `Controllers/ExitMarker`, `Controllers/PromptReach`, `Controllers/StashView` |
 | `tests` | `ServerStorage.Tests` | Test runner and `*.spec` modules. Never replicated to players |
 
 The client is nested under `Client`. A folder containing `init.client.luau` becomes a LocalScript, and `StarterPlayerScripts` itself can't be turned into one.
@@ -22,28 +22,34 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 
 ## Server services
 
-- **RaidService**: per-player state machine, boarding and requests.
+- **RaidService**: per-player state machine and requests.
 - **RaidDeploy**: one deployment, from saving the reservation to standing in the raid, and how it fails.
 - **RaidCycle**: the raid shared by the server: clock, admission, capacity and timeline events.
 - **RaidExit**: every way a raid ends. Picks the outcome, never the item result, and waits for the save.
+- **ExtractionService**: the current raid's extractions: drawn once, scheduled, called by radio. Shared state only.
+- **ExtractionPlan**: pure rules for the draw and for what an extraction is doing at a given time.
+- **ExtractionWorld**: finds extraction markers and shows their status on the map.
+- **Boarding**: one player's boarding attempt, and whether it finished.
+- **StudioOverrides**: playtest shortcuts. Always empty outside Studio.
 - **Clock**: time, scheduling and random spread, so tests can replace them.
 - **CharacterService**: loads, places and removes raid characters. Players outside a raid have no character.
 - **Inventory**: one player's stash, loadout and active raid items. Every ownership change goes through it.
 - **Settlement**: pure rules that turn a raid inventory and an outcome into kept, banked and lost items.
 - **LootService**: contents of each shared raid, claims and the insurance request.
 - **LootWorld**, **SpawnWorld**: read containers and arrival points from the map. They hold no rules.
+- **StashService**: sends a player their own stash when they ask for it on the yacht.
 - **SpawnService**: scores and reserves arrival points.
-- **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving.
+- **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving. Each player has a budget of 12 requests, refilled at 4 a second. Anything beyond it is dropped without an answer.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
-The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
+The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
 
 ## Raid flow (per player)
 
 ```
-Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──StartExtract @ Pier 3──▶ Boarding ──5s──▶ Settling ──saved──▶ Results
+Yacht ──Deploy──▶ Deploying ──spawned──▶ Looting ──StartExtract in a zone──▶ Boarding ──8–18s──▶ Settling ──saved──▶ Results
   ▲                   │                     └── death / removed character / deadline ──▶ Settling
   ├──── failed or 20s timeout ◀──┘
   └──────────────── ReturnToYacht ◀── Results
@@ -56,7 +62,7 @@ Joining enters `Yacht`; nothing deploys automatically. Deploy is available once 
 | 0s | First raid: spawn at `Spawns.Beach`, facing `Landmarks.Yacht` | spawn facing the yacht |
 | ~35s | Coral suitcase gives the gold watch on raid 1 | watch by 35s (depends on level layout) |
 | ~45s | One tap insures it | insured by 45s (depends on level layout) |
-| 50s | Pier 3 marker revealed | by 60s |
+| 50s | First raid: extraction list and markers shown. Later raids show them at once | by 60s |
 | 2–4 min | Extraction | 2–4 min |
 
 ### Streaming before arrival
@@ -70,7 +76,27 @@ Joining enters `Yacht`; nothing deploys automatically. Deploy is available once 
 
 ## Destinations
 
-`Configs/Destination` returns the destination this place runs, currently `Destinations/Resort`: extraction names, curated first-raid spawn, arrival landmark and loot pools. Services take map names only from there. Every extraction affects spawning, but boarding and the marker still use the first one. Some player messages in `RaidConfig` and the client still say "Pier 3".
+`Configs/Destination` returns the destination this place runs, currently `Destinations/Resort`: extractions and how many each raid gets, curated first-raid spawn, arrival landmark, first-raid hint and loot pools. Services and the client take names and rules only from there.
+
+## Extractions
+
+The numbers are provisional balance settings in `Destinations/Resort`.
+
+| Extraction | Kind | Available | Boarding | Zone radius |
+|---|---|---|---|---|
+| Pier 3 | Always, guaranteed | The whole raid | 12s | 14 |
+| Hotel rooftop | Scheduled | Opens 150–270s in, announced 60s before, stays 90s | 8s | 11 |
+| Smuggler's Cove | Always, if drawn | The whole raid | 18s | 12 |
+| Service dock | Activated, if drawn | 30s after a radio call, until the deadline | 12s | 11 |
+
+- **Draw.** Each raid has Pier 3 and two of the other three, each pair equally likely. `ExtractionService` draws once per `cycleId`, when the first deployment needs it, from a private seed. A marker missing from the map is left out with a warning.
+- **Status** (`Later`, `NeedsRadio`, `Incoming`, `Open`, `Closed`) is worked out from fixed server times, never stored. One timer waits for the next change and only announces it, so a late or stale timer cannot open or close anything.
+- **Clients** get the raid's extractions in `RaidStateUpdated`, on arrival and at each change, with positions, because the marker may not be streamed in. They count down locally. A scheduled opening time is sent only once it is announced.
+- **Markers.** `MarkerConfig` holds four distance bands: icon only beyond 200 studs, then distance, name, and status within 30. A band is left only 6 studs past its edge, so it cannot flicker. Overlapping markers are raised above the nearest one. A closed extraction keeps its list row but loses its marker.
+- **Radio.** The radio stands about 35 studs from the dock's boarding zone, so the dock's marker and arrow lead to the radio until the boat is called, then to the dock. `CallExtract` checks the raid, the extraction, life, distance (12 studs) and obstruction. The first call counts and later ones get `AlreadyCalled`. It is refused when arrival plus boarding would pass the deadline.
+- **Boarding.** `StartExtract` carries an extraction id and the `raidId`. The server checks the raid, that this is the character the player arrived with, that the extraction is open and that they are in its zone, an upright cylinder. It must be able to finish by the time the extraction closes, exactly on time included. The zone is checked every 0.25s, and leaving it cancels. Damage does not. Any number of players can board at once.
+- **Settlement** is the same `RaidExit.finish` for every extraction.
+- **Studio only.** Attributes on `ServerStorage` shorten playtests: `TestExtracts` (comma-separated ids to draw from) and `TestOpensAfter` (seconds). Remove them afterwards.
 
 ## Shared raid
 
@@ -89,7 +115,7 @@ Each server runs one raid at a time. `RaidCycle` owns it and knows players only 
 - **Clock.** Every check compares `workspace:GetServerTimeNow()` with a fixed deadline that never moves. A late check fires each missed event once, in order. Other systems subscribe with `RaidCycle.on(eventId, handler)`.
 - **Admission.** Deploy holds a place before it saves anything, so at most 12 players are deploying or in play. A failed deployment gives its place back. A player admitted in time may arrive after deployment closes. Anyone who was in play cannot enter the same raid again, even by rejoining the server.
 - **End.** The raid ends when nobody is deploying or in play, which may be early. Containers refill and a new raid with a new id waits for its first player. Anything still holding the old id is ignored. Saves that are still retrying belong to the player, so they do not hold up the next raid.
-- **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and last seen at the pier. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
+- **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and in the zone. If the server was too busy to look within 0.5s of it, the last check before it decides. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
 - **Clients.** The raid is part of `RaidStateUpdated`, so new arrivals get the current deadline. The countdown runs locally. `RaidEvent` is sent once per event to players in play. Yacht players are told only when admission changes.
 
 For reserved servers, matchmaking would replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
@@ -98,12 +124,12 @@ For reserved servers, matchmaking would replace the choice of raid in `RaidServi
 
 `SpawnConfig` holds every distance and weight. The map has 23 points: `Spawns.Beach` and 22 parts tagged `SpawnPoint`.
 
-- **Never used:** within 45 studs of an opponent or of another held point, within 70 studs of an opponent who has a clear view of the head or chest, within 120 studs of any extraction, blocked or without ground, or used in the last 10s.
+- **Never used:** within 45 studs of an opponent or of another held point, within 70 studs of an opponent who has a clear view of the head or chest, within 120 studs of any extraction this raid has, blocked or without ground, or used in the last 10s.
 - **Preferred:** far from opponents and extractions, unseen, with solid cover close by, near loot and not used recently, plus a small random share.
 - **Reservations.** `SpawnService.reserve` never yields, so simultaneous deployments get different points. The point is held until the player arrives, leaves or fails to deploy, and is checked again once the character has loaded.
 - **Nowhere safe.** Deployment retries every second for 12s, then returns the player to the yacht with everything restored (`NoSafeSpawn`). It never lowers the safety limits.
 - **Beginners** (`raidsStarted == 0`) get the beach facing the yacht. If it is unsafe, they get the safe point nearest their suitcase.
-- **Routes** to loot and to the extraction are checked by pathfinding when the map is built, not at runtime.
+- **Routes** to loot and to every extraction are checked by pathfinding when the map is built, not at runtime.
 - **Squads.** The caller supplies the list of opponents, so squad members can be left out of it later. Placing a squad together still needs a group reservation.
 
 ## Loot
@@ -112,6 +138,7 @@ For reserved servers, matchmaking would replace the choice of raid in `RaidServi
 
 - **Contents** are rolled on the server from a private seed, on the first valid request of each shared raid. They are sent to nobody until claimed, and unclaimed loot is never saved.
 - **Claims.** `OpenContainer` carries only a container id and the `raidId`. The server checks the phase, the shared raid, the `raidId`, the container, distance and life, then adds the item before marking the container as claimed. A full bag uses nothing up.
+- **Obstruction.** `Shared/Reach` casts rays from the chest and eyes to the container, and over low cover. Walls, floors and terrain block. Non-colliding decor, invisible guards, characters and the container itself do not. The server refuses with `Obstructed`. Clients run the same rule only to hide prompts, by changing `MaxActivationDistance`, because the server owns `Enabled`. The radio uses it too. Boarding zones do not need it: they are open areas with a height limit.
 - **Opened containers** lose their lid and prompt on the server, so every client sees it. They refill when the shared raid ends.
 - **Starter suitcase.** The coral suitcase holds one gold watch for each player's first raid only, tracked by the saved `raidsStarted`. Reaching the arrival point uses up that raid, so a player who dies or leaves without opening it does not get another. A failed deployment does not count.
 
@@ -129,6 +156,7 @@ Occupation (who you are) and equipment (what you carry) are separate. Item insta
 - Insurance is a mark on one carried item, so replacing it moves nothing. A nil uid insures the most valuable eligible item.
 - The choice is saved in the raid reservation before the player sees it confirmed. Until then the previous item stays protected. Changes are limited to one every 2s, and an unchanged choice writes nothing.
 - A full bag rejects the find and leaves the container unclaimed.
+- **Stash screen.** Read-only. `OpenStash` works only on the yacht and answers with `StashUpdated`: item counts from the last write the store confirmed (`ProfileService.confirmed`), not from memory. It is never part of `RaidStateUpdated`. An open stash asks again when the last raid is confirmed.
 - `Inventory.selectLoadout` has no remote or screen yet, because players cannot obtain personal equipment yet.
 
 ## Settlement
@@ -186,7 +214,7 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 | Event | Result |
 |---|---|
 | Reservation not confirmed | Deployment fails and the equipment is restored |
-| Raid result not confirmed | Shown as "Not saved yet" and retried every 5s. Items are listed as banked only once saved |
+| Raid result not confirmed | Shown as "not saved yet" and retried every 5s. Items are listed as saved, and appear in the stash, only once confirmed |
 | Disconnect mid-raid | `Died` (provisional) |
 | Disconnect while deploying | `DeployFailed` |
 | Insurance not confirmed | Refused, and the previous choice is saved again |
@@ -217,13 +245,14 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Loot` and `Spawn` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. Their simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. Their simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
 ## Studio contract
 
-- `workspace.Spawns.Beach`, `workspace.Landmarks.Yacht`, `workspace.Extracts.Pier3`: any Part or Model.
+- `workspace.Spawns.Beach`, `workspace.Landmarks.Yacht`, `workspace.Extracts.<marker>`: any Part or Model. An extraction's pivot is the centre of its zone, on the ground.
+- Optional parts inside an extraction: `Beacon` (a lamp), `StatusBoard` (with TextLabels) and `Radio`, tagged `ExtractRadio`, with string attribute `ExtractId` and a `ProximityPrompt`.
 - `workspace.Spawns.*` parts tagged `SpawnPoint`, with string attributes `SpawnId` and `Area`. The front face is where the player looks.
 - Containers tagged `LootContainer`, with string attributes `ContainerId` (unique) and `Location` (a `LootTable` pool), a `ProximityPrompt` inside and an optional `Lid` part.
 - The starter suitcase is tagged `CoralSuitcase`, with string attribute `SuitcaseId` and a `ProximityPrompt` inside.
@@ -232,12 +261,15 @@ Studio playtests save to `Profiles_Studio`. To use a separate profile, set the s
 
 ## Known limits of deployment, spawns, loot and the map
 
-As of Milestone 4.2.2. Persistence limits are listed above.
+As of Milestone 4.3.1. Persistence limits are listed above.
 
 - **Streaming** has only been tested with simulated slow and failed requests, not on a poor connection.
 - **Spawns.** Two pairs of points can see each other: Beach and Forecourt (118 studs), and CourtyardWest and StaffDormitory (166). Neither beach point has hard cover.
 - **Load.** 12 players have only been simulated. The largest multiplayer test used two Studio clients.
-- **Extraction.** Boarding and the marker use the first extraction only, and some messages still say "Pier 3".
+- **Movement is not verified.** Clients own their character physics, so a cheat can teleport into a zone or to a radio. Boarding time, visibility to others and one settlement per raid still apply. The server checks positions, not how a player got there.
+- **Server stalls.** Movement and deaths during a stall are only seen when it ends. A boarding that finished during one is judged by the last check before it, or by the current position when there was none. A death that happened in the stall, just before boarding finished, can count as an extraction. No movement history is kept.
+- **Rooftop.** It has one stair, so it can be camped.
+- **Service dock** lies on the sheltered route to Pier 3, about 93 studs from it. Playtest whether one group can control both.
 - **Rollback.** A server without the Milestone 4.2.2 items rejects a profile that holds one, so do not roll back after release.
 - **Devices.** Tunnel traversal, loot, extraction and redeployment passed on an iPhone 17 Pro, before the last canopy and vine corrections. Those were confirmed visually afterwards. Frame rate and memory have not been measured on any phone, and no low-end device has been tried.
 - **Performance.** Desktop frame time in Studio was unchanged, but CPU and GPU times and triangle counts rose over the audit baseline and the cause is not known. Measured before the last corrections, which only shortened vines and thinned one slab.
@@ -246,11 +278,11 @@ As of Milestone 4.2.2. Persistence limits are listed above.
 
 ## Not built yet
 
-- A production data store, and a stash screen. Currency is saved but nothing grants it.
+- A production data store. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - Squad spawning. Loot amounts that scale with population.
-- Weather, disaster effects, further exits, matchmaking and teleporting. Timeline events only show messages.
+- Weather, disaster effects, matchmaking and teleporting. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
-- Final art for the resort (only a blockout exists), the yacht interior, stash and loadout screens, occupation choice, crew, repairs, the shop.
+- Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.
 - Automated tests for remotes, characters and the client.

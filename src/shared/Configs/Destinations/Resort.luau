@@ -4,7 +4,28 @@
 
 return {
 	id = "SunBleachedResort",
-	extracts = { "Pier3" },
+	-- Every number here is a provisional balance setting. See GDD.md, section 3.
+	extracts = {
+		{
+			id = "Pier3", displayName = "Pier 3", vehicle = "Ferry", marker = "Pier3",
+			kind = "Always", guaranteed = true, boardingSeconds = 12, radius = 14, height = 8,
+		},
+		{
+			id = "Rooftop", displayName = "Hotel rooftop", vehicle = "Helicopter", marker = "Rooftop",
+			kind = "Scheduled", boardingSeconds = 8, radius = 11, height = 8,
+			opensAfter = { min = 150, max = 270 }, announceSeconds = 60, openSeconds = 90,
+		},
+		{
+			id = "Cove", displayName = "Smuggler's Cove", vehicle = "Small boat", marker = "Cove",
+			kind = "Always", boardingSeconds = 18, radius = 12, height = 8,
+		},
+		{
+			id = "ServiceDock", displayName = "Service dock", vehicle = "Maintenance boat", marker = "ServiceDock",
+			kind = "Activated", boardingSeconds = 12, radius = 11, height = 8, arrivalSeconds = 30,
+		},
+	},
+	alternativesPerRaid = 2,
+	firstRaidHint = "Pier 3 is open. Pool deck or service corridor?",
 	arrivalLandmark = "Yacht",
 	curatedSpawn = "Beach",
 	lootPools = {

@@ -31,11 +31,11 @@ Studio MCP alternative to the drag in step 2: copy the `.rbxm` into Studio's `co
 (destroy any older copy first). Delete the copied file from `content` afterwards.
 
 Other entry points: `.survey()` measures the island (see below). `.place()` rebuilds only the arrival points and loot containers (`Placement.luau`) and leaves the
-level geometry untouched. `.clear()` removes all generated content. `.validate()` re-runs QA without rebuilding.
+level geometry untouched. `.extracts()` rebuilds only the rooftop, cove and service dock markers and the radio. `.clear()` removes all generated content. `.validate()` re-runs QA without rebuilding.
 
 ## What a rebuild replaces
 
-- Only instances with attribute `GeneratedBy = "ResortBlockout"`: the `workspace.ResortBlockout` model, the `SpawnPoint` markers and the three
+- Only instances with attribute `GeneratedBy = "ResortBlockout"`: the `workspace.ResortBlockout` model, the `SpawnPoint` markers and the
   contract objects below. Rebuilding never duplicates geometry, and nothing else in the place is deleted.
 - If a hand-made object already sits at a contract path, it is moved to `ServerStorage.ResortBlockoutDisplaced` with a
   warning, so `WorldQuery` resolves exactly one instance.
@@ -51,7 +51,8 @@ level geometry untouched. `.clear()` removes all generated content. `.validate()
 |---|---|---|
 | `workspace.Spawns.Beach` | invisible 8×1×8 part on the sand | `SpawnWorld` (pivot + 3 studs), first-raid arrivals |
 | `workspace.Landmarks.Yacht` | model, `PrimaryPart = Hull` | spawn facing; streaming set to Persistent |
-| `workspace.Extracts.Pier3` | model, `PrimaryPart = ExtractPad` on Pier 3 | `RaidService` 14-stud extract radius, client marker |
+| `workspace.Extracts.Pier3` | model, `PrimaryPart = ExtractPad` on Pier 3 | boarding zone, client marker |
+| `workspace.Extracts.Rooftop`, `.Cove`, `.ServiceDock` | models with a lamp, status board and corner posts, built by `Extraction.luau`. The dock also has a radio | `ExtractionWorld`, client radio prompt |
 | `ResortBlockout.Terrace.CoralSuitcase` | tag `CoralSuitcase`, `SuitcaseId = "BeachTerrace"`, one-tap `ProximityPrompt` | `LootService` (12-stud reach), client prompt handler |
 | `workspace.Spawns.<SpawnId>` | 22 invisible markers, tag `SpawnPoint`, attributes `SpawnId`, `Area` | `SpawnWorld` |
 | `ResortBlockout.Loot.<ContainerId>` | 60 models, tag `LootContainer`, attributes `ContainerId`, `Location`, one-tap `ProximityPrompt` | `LootWorld` |
@@ -70,6 +71,7 @@ Change the island in `Land.luau`, then rebuild. Builds are deterministic.
 | `Staff`, `Spa` | laundry, kitchen, dormitory, delivery yard; cliffside spa, cove, grotto, cliff lookout |
 | `Flora`, `Greenery`, `Build` | planting kit, seeded planting, shared construction helpers |
 
+- **Extractions:** `Extraction.luau` holds their centres and radii. Keep them in step with `Configs/Destinations/Resort.luau`.
 - **Future sites:** `ResortBlockout.FutureSites` holds invisible markers with attribute `FutureSite` = `Extraction`.
   Nothing in the game reads them yet.
 - **Vegetation:** plant models carry `VegetationRole` = `Decor`, `Concealment` or `Landmark`. A graphics preset may thin
@@ -116,6 +118,9 @@ lists solid blocks that overlap. This is a static check: it does not replace a p
 `Placement.validate` checks that each container rests on the ground, touches nothing and can be reached on foot from the
 beach, and that each arrival point is clear and has a walking route to the extraction. It fails points closer than 45 studs
 and lists the pairs that can see each other.
+
+`Extraction.validate` checks that every extraction zone has standing room, and can be reached from the beach and from
+every arrival point. Each alternative also needs a route on to Pier 3. It lists the arrival points each one rules out.
 
 `Clearance` checks that terrain does not rise through floors and stairs or into the covered routes in `Land.VOIDS`. Terrain
 renders about 2 studs past its last solid cell, so level a building site at least one 4-stud cell past its floor.

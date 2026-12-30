@@ -4,7 +4,7 @@
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
-local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
+local Boarding = require(script.Parent.Boarding)
 local CharacterService = require(script.Parent.CharacterService)
 local Clock = require(script.Parent.Clock)
 local Departure = require(script.Parent.Departure)
@@ -24,8 +24,6 @@ local SHUTDOWN_WAIT_SECONDS = 25 -- Roblox stops the server after 30
 local RaidExit = {}
 
 local states = RaidStates.byPlayer
--- The raid character, kept so it can still be judged after Roblox removes it. endedAt is when it died or was removed.
-local bodies: { [Player]: { humanoid: Humanoid, root: BasePart?, endedAt: number? } } = {}
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local departure = Departure.new(Clock.wait)
 
@@ -35,9 +33,8 @@ function RaidExit.leaveWorld(player: Player)
 		connection:Disconnect()
 	end
 	connections[player] = nil
-	bodies[player] = nil
+	Boarding.forget(player)
 	if player.Parent then
-		RaidStates.showPier(player, nil)
 		CharacterService.remove(player)
 	end
 end
@@ -51,12 +48,13 @@ function RaidExit.finish(player: Player, state: Types.PlayerRaidState, outcome: 
 		return
 	end
 	LootService.forgetRaid(state.raidId)
-	state.phase, state.boardingEndsAt, state.inventory = "Settling", nil, nil
-	local lastRaid = { saved = false }
+	local boarded = if outcome == "Extracted" then state.boarding else nil
+	state.phase, state.boarding, state.inventory = "Settling", nil, nil
+	local lastRaid: Types.LastRaid = { saved = false, outcome = outcome, banked = #items.banked, kept = #items.kept }
 	state.lastRaid = lastRaid -- carried over to the yacht state, so the lobby can show it too
 	local summary: Types.RaidSummary = {
 		outcome = outcome,
-		cause = cause,
+		cause = if boarded then `Boarded at {Boarding.name(boarded)}` else cause,
 		survivedSeconds = math.floor(Clock.synced() - state.raidStartedAt),
 		saved = false,
 		items = items,
@@ -76,18 +74,6 @@ function RaidExit.finish(player: Player, state: Types.PlayerRaidState, outcome: 
 	RaidStates.push(player, nil)
 end
 
--- True when boarding finished on time, even if its timer has not run yet or the character is already gone. The player
--- must have been alive at that moment and last seen at the pier. Starting to board already requires finishing by the
--- raid's deadline.
-function RaidExit.hasBoarded(player: Player, state: Types.PlayerRaidState): boolean
-	local body, completesAt = bodies[player], state.boardingEndsAt
-	if state.phase ~= "Boarding" or not body or not completesAt or completesAt > Clock.synced() then
-		return false
-	end
-	local survived = if body.endedAt then body.endedAt >= completesAt else body.humanoid.Health > 0
-	return survived and WorldQuery.isNear(body.root, WorldQuery.extracts()[1], RaidConfig.EXTRACT_RADIUS)
-end
-
 local function die(player: Player, raidId: string)
 	local state = states[player]
 	if not state or state.raidId ~= raidId or not RaidStates.isInPlay(state) then
@@ -101,11 +87,10 @@ end
 -- A death is certain when Died fires. A removed character may instead mean the player is leaving, in either event
 -- order, or fell out of the world. Waiting tells them apart. Neither undoes a boarding that had already finished.
 function RaidExit.watch(player: Player, state: Types.PlayerRaidState, humanoid: Humanoid)
-	local body = { humanoid = humanoid, root = WorldQuery.root(player), endedAt = nil :: number? }
-	bodies[player] = body
+	local body = Boarding.track(player, humanoid)
 	local function settledByBoarding(): boolean
 		body.endedAt = body.endedAt or Clock.synced()
-		if not RaidExit.hasBoarded(player, state) then
+		if not Boarding.finished(player, state) then
 			return false
 		end
 		RaidExit.finish(player, state, "Extracted", nil)
@@ -130,12 +115,12 @@ local function expire(player: Player, state: Types.PlayerRaidState)
 		return -- already settled, or leave is about to settle it
 	end
 	local humanoid = WorldQuery.humanoid(player)
-	if RaidExit.hasBoarded(player, state) then
+	if Boarding.finished(player, state) then
 		RaidExit.finish(player, state, "Extracted", nil)
 	elseif humanoid and humanoid.Health <= 0 then
 		RaidExit.finish(player, state, "Died", "Knocked out")
 	else
-		RaidExit.finish(player, state, "MissedExtraction", "The last boat left without you")
+		RaidExit.finish(player, state, "MissedExtraction", "The evacuation ended without you")
 	end
 end
 
@@ -158,7 +143,7 @@ function RaidExit.leave(player: Player)
 	if not state then
 		return
 	end
-	local boarded = RaidExit.hasBoarded(player, state)
+	local boarded = Boarding.finished(player, state)
 	states[player] = nil
 	RaidExit.leaveWorld(player)
 	RequestGuard.clear(player)

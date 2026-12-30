@@ -61,7 +61,7 @@ local function buildTerrace(m: Model)
 	end
 end
 
-local function buildCove(ctx: Kit.Ctx, m: Model)
+local function buildCove(m: Model)
 	local v = Land.VOIDS.Grotto
 	local x0, y0, z0, x1, y1, z1 = v[1], v[2], v[3], v[4], v[5], v[6]
 	Kit.box(m, "GrottoFloor", x0, y0 - 3, z0, x1, y0, z1, S.CaveRock)
@@ -76,14 +76,13 @@ local function buildCove(ctx: Kit.Ctx, m: Model)
 	Kit.block(boat, "Hull", Vector3.new(13, 3, 5.5), CFrame.new(168, -8, -360) * CFrame.Angles(0.12, 0.5, 0), { color = C.Timber, material = Enum.Material.WoodPlanks, overlap = true })
 	Kit.block(boat, "Thwart", Vector3.new(2, 0.4, 5), CFrame.new(168, -6.2, -360) * CFrame.Angles(0.12, 0.5, 0), S.TimberDecor)
 	Props.crate(m, "Stores", 142, -317, 148, -313, y0, LOW, C.Petrol)
-	Build.site(ctx, "Extraction", "CoveBoat", 152, -7, -355)
 end
 
 function Spa.build(ctx: Kit.Ctx)
 	local model = Kit.model(ctx.root, "CliffsideSpa")
 	buildCrescent(Kit.model(model, "Crescent"))
 	buildTerrace(Kit.model(model, "Terrace"))
-	buildCove(ctx, Kit.model(ctx.root, "Cove"))
+	buildCove(Kit.model(ctx.root, "Cove"))
 
 	local lookout = Kit.model(ctx.root, "CliffLookout")
 	Build.arcWall(lookout, "Parapet", 0, -432, 10, 1.2, 190, 350, 7, 16, 18 + LOW, S.Limestone)

@@ -23,6 +23,7 @@ export type Session = {
 	profile: Profile.Profile,
 	status: "Open" | "Closed" | "Lost" | "Invalid", -- only Open can change or save
 	revision: number,
+	confirmed: ProfileSchema.Data, -- what the store last confirmed
 	busy: boolean,
 	waiting: { thread },
 }
@@ -100,6 +101,7 @@ function ProfileSession.open(deps: Deps, key: string, id: string): (Session?, st
 		profile = profile,
 		status = "Open",
 		revision = revision,
+		confirmed = ProfileSchema.encode(profile),
 		busy = false,
 		waiting = {},
 	}, nil, false
@@ -142,6 +144,7 @@ local function write(deps: Deps, session: Session, closing: boolean): (boolean, 
 		session.status = "Lost"
 		return false, "Lost"
 	end
+	session.confirmed = data
 	if closing then
 		session.status = "Closed"
 	end

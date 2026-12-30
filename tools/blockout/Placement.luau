@@ -200,7 +200,7 @@ local function canSee(from: Vector3, to: Vector3): boolean
 end
 
 -- Whether a character can walk from `from` to within reach of `to`.
-local function walkable(from: Vector3, to: Vector3): boolean
+function Placement.walkable(from: Vector3, to: Vector3): boolean
 	local path = PathfindingService:CreatePath({ AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = true })
 	for _, o in { Vector3.new(4, 0, 0), Vector3.new(-4, 0, 0), Vector3.new(0, 0, 4), Vector3.new(0, 0, -4) } do
 		local ok = pcall(function()
@@ -236,7 +236,7 @@ function Placement.validate(): ({ string }, { string })
 		for _, part in workspace:GetPartBoundsInBox(body.CFrame * CFrame.new(0, 0.1, 0), body.Size, solid) do
 			table.insert(issues, `container {model.Name} overlaps {part:GetFullName()}`)
 		end
-		if not walkable(beach, body.Position) then
+		if not Placement.walkable(beach, body.Position) then
 			table.insert(issues, `container {model.Name} cannot be reached on foot`)
 		end
 	end
@@ -247,7 +247,7 @@ function Placement.validate(): ({ string }, { string })
 		for _, part in workspace:GetPartBoundsInBox(CFrame.new(at) * (marker :: BasePart).CFrame.Rotation, Vector3.new(5, 4.5, 5), solid) do
 			table.insert(issues, `spawn {marker.Name} is blocked by {part:GetFullName()}`)
 		end
-		if not walkable(at, extract) then
+		if not Placement.walkable(at, extract) then
 			table.insert(issues, `spawn {marker.Name} has no route to the extraction`)
 		end
 	end

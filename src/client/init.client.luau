@@ -14,12 +14,18 @@ local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Items = require(Shared:WaitForChild("Configs"):WaitForChild("Items"))
 local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
+local Destination = require(Shared:WaitForChild("Configs"):WaitForChild("Destination"))
 
 local Controllers = script:WaitForChild("Controllers")
 local HudView = require(Controllers:WaitForChild("HudView"))
 local LootView = require(Controllers:WaitForChild("LootView"))
 local CameraView = require(Controllers:WaitForChild("CameraView"))
 local BagView = require(Controllers:WaitForChild("BagView"))
+local BoardButton = require(Controllers:WaitForChild("BoardButton"))
+local ExtractView = require(Controllers:WaitForChild("ExtractView"))
+local PromptReach = require(Controllers:WaitForChild("PromptReach"))
+local ResultsView = require(Controllers:WaitForChild("ResultsView"))
+local StashView = require(Controllers:WaitForChild("StashView"))
 local Messages = require(Controllers:WaitForChild("Messages"))
 local RaidClock = require(Controllers:WaitForChild("RaidClock"))
 
@@ -88,6 +94,11 @@ end
 
 local bag = BagView.build(hud, insure)
 local showClock = RaidClock.build(hud.gui)
+local extracts = ExtractView.build(hud.gui, showToast)
+local showBoard = BoardButton.build(extractButton, extracts)
+local stash = StashView.build(hud, function()
+	send(Remotes.OpenStash, "OpenStash")
+end)
 
 local PROFILE_LABELS: { [Types.ProfileStatus]: string } = {
 	Loading = "LOADING YOUR STASH…",
@@ -104,22 +115,21 @@ local function render()
 	toast.Position = if lobby.Visible then UDim2.new(0.25, 0, 0.14, 24) else UDim2.new(0.25, 0, 0, 56)
 	local profileLabel = if s then PROFILE_LABELS[s.profile] else PROFILE_LABELS.Loading
 	local block = if s then s.deployBlock else nil
-	local idleLabel = if block then "RAID IN PROGRESS" else `{key("Enter")}DEPLOY`
+	local idleLabel = if block then "RAID IN PROGRESS" else `{key("Enter", "Y")}DEPLOY`
 	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else profileLabel or idleLabel
-	local lastRaid = if s then s.lastRaid else nil
 	local saveText = if s and s.profile == "Invalid"
 		then "Your saved items couldn't be read. Nothing was changed."
-		elseif not lastRaid then ""
-		elseif lastRaid.saved then "Last raid saved"
-		else "Last raid not saved yet. Still trying…"
+		else ResultsView.lastRaid(if s then s.lastRaid else nil)
 	local blockText = if block then Messages.DEPLOY_BLOCKS[block] or "" else ""
 	hud.saveStatus.Text = if saveText ~= "" and blockText ~= "" then `{saveText}\n{blockText}` else saveText .. blockText
 	hud.saveStatus.BackgroundTransparency = if hud.saveStatus.Text == "" then 1 else 0.1
 	resultPanel.Visible = phase == "Results" or phase == "Settling"
 	returnButton.Visible = phase == "Results"
 	if phase == "Settling" then
-		resultTitle.Text, resultBody.Text = "Raid over", "Saving your items…"
+		resultTitle.Text, resultBody.Text = "Raid over", ResultsView.SAVING
 	end
+	stash.update(s)
+	PromptReach.update(inRaid)
 	GuiService.TouchControlsEnabled = inRaid
 	showClock(if inRaid and s and s.cycle then s.cycle.endsAt else nil)
 	LootView.showStarter(inRaid and s ~= nil and s.starterAvailable)
@@ -134,8 +144,8 @@ local function render()
 	else
 		bag.panel.Visible = false
 	end
-	extractButton.Visible = s ~= nil and s.pierRevealed and phase == "Looting"
-	extractButton.Text = `{BOAT} {key("G")}Board`
+	extracts.update(if inRaid then s else nil)
+	showBoard(if inRaid then s else nil)
 end
 
 local function updateCamera()
@@ -169,7 +179,10 @@ local function toggleBag()
 end
 
 local function extract()
-	send(Remotes.StartExtract, "StartExtract")
+	local id = extracts.zone()
+	if state and state.phase == "Looting" and id then
+		send(Remotes.StartExtract, "StartExtract", id, state.raidId)
+	end
 end
 
 local function returnToYacht()
@@ -178,16 +191,16 @@ local function returnToYacht()
 	end
 end
 
-local function itemNames(items: { Types.ItemInstance }): string
-	local names = {}
-	for _, item in items do
-		table.insert(names, Items.get(item.itemId).displayName)
-	end
-	return if #names > 0 then table.concat(names, ", ") else "nothing"
-end
-
 Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRaidState, result: Types.ActionResult?)
+	local before = state
 	state = newState
+	if before and before.raidId == newState.raidId then
+		if before.phase == "Boarding" and newState.phase == "Looting" then
+			showToast("Boarding cancelled. You left the area")
+		elseif newState.extractsRevealed and not before.extractsRevealed and newState.raidNumber == 1 then
+			showToast(`{BOAT} {Destination.firstRaidHint}`)
+		end
+	end
 	if result then
 		pending[result.requestId] = nil
 		if inFlight[result.action] == result.requestId then
@@ -201,27 +214,13 @@ Remotes.RaidStateUpdated.OnClientEvent:Connect(function(newState: Types.PlayerRa
 			local newest = items[#items]
 			showToast(if newest then `Found: {Items.get(newest.itemId).displayName}` else "Opened")
 		elseif result.ok and result.action == "StartExtract" then
-			showToast(`{BOAT} Boarding… hold position`)
+			showToast(`{BOAT} Boarding. Stay in the area`)
 		elseif not result.ok then
 			showToast(Messages.REASONS[result.reason or ""] or "Can't do that yet")
 		end
 	end
 	render()
 	updateCamera()
-end)
-
-local marker: Part? = nil
-Remotes.PierMarkerUpdated.OnClientEvent:Connect(function(data: Types.PierMarker)
-	if marker then
-		marker:Destroy()
-		marker = nil
-	end
-	local position = data.position
-	if not data.visible or not position then
-		return
-	end
-	marker = HudView.pierMarker(position)
-	showToast(`{BOAT} Pier 3 is open. Pool deck or service corridor?`)
 end)
 
 Remotes.RaidEvent.OnClientEvent:Connect(function(eventId: string)
@@ -233,21 +232,7 @@ Remotes.RaidEvent.OnClientEvent:Connect(function(eventId: string)
 end)
 
 Remotes.RaidResults.OnClientEvent:Connect(function(summary: Types.RaidSummary)
-	local extracted = summary.outcome == "Extracted"
-	if not summary.saved then
-		resultTitle.Text = "Not saved yet"
-		resultBody.Text = "Your raid is over, but its result isn't confirmed. Still trying to save it."
-		return
-	end
-	resultTitle.Text = if extracted then `{BOAT} Extracted`
-		elseif summary.outcome == "MissedExtraction" then "Missed the last boat"
-		else "Lost at the resort"
-	resultBody.Text = table.concat({
-		`{summary.cause or "Boarded"} after {summary.survivedSeconds}s`,
-		`Banked: {itemNames(summary.items.banked)}`,
-		`{if extracted then "Equipment kept" else "Kept by insurance"}: {itemNames(summary.items.kept)}`,
-		`Lost: {itemNames(summary.items.lost)}`,
-	}, "\n")
+	resultTitle.Text, resultBody.Text = ResultsView.describe(summary)
 end)
 
 -- Every action has a thumb-sized button and a key.
@@ -258,13 +243,21 @@ bag.closeButton.Activated:Connect(toggleBag)
 extractButton.Activated:Connect(extract)
 returnButton.Activated:Connect(returnToYacht)
 
+local function leaveMenu()
+	deploy()
+	returnToYacht()
+end
+
 local KEYS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.F] = insureBest,
 	[Enum.KeyCode.B] = toggleBag,
-	[Enum.KeyCode.G] = function() if extractButton.Visible then extract() end end,
-	[Enum.KeyCode.Return] = function()
-		deploy()
-		returnToYacht()
+	[Enum.KeyCode.I] = stash.toggle,
+	[Enum.KeyCode.ButtonX] = stash.toggle,
+	[Enum.KeyCode.G] = extract,
+	[Enum.KeyCode.Return] = leaveMenu,
+	[Enum.KeyCode.ButtonY] = function()
+		extract()
+		leaveMenu()
 	end,
 }
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
@@ -276,6 +269,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		if uid then
 			insure(uid)
 		end
+	end
+end)
+
+ExtractView.onRadio(function(extractId: string)
+	if state then
+		send(Remotes.CallExtract, "CallExtract", extractId, state.raidId)
 	end
 end)
 

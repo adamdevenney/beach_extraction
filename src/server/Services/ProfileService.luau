@@ -9,6 +9,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Clock = require(script.Parent.Clock)
 local Profile = require(script.Parent.Profile)
+local ProfileSchema = require(script.Parent.ProfileSchema)
 local ProfileSession = require(script.Parent.ProfileSession)
 local ProfileStorage = require(script.Parent.ProfileStorage)
 
@@ -204,6 +205,13 @@ function ProfileService.get(player: Player): Profile.Profile?
 	local entry = entries[player]
 	local session = if entry and not entry.released then entry.session else nil
 	return if session and session.status == "Open" then session.profile else nil
+end
+
+-- What the store last confirmed, which may be older than `get`. Read only.
+function ProfileService.confirmed(player: Player): ProfileSchema.Data?
+	local entry = entries[player]
+	local session = if entry and not entry.released then entry.session else nil
+	return if session and session.status == "Open" then session.confirmed else nil
 end
 
 -- Yields. True only when the store has confirmed the profile as it is now.

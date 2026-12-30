@@ -49,11 +49,11 @@ function LootWorld.containers(): { Container }
 	return found
 end
 
-function LootWorld.starter(): { id: string, position: Vector3 }?
+function LootWorld.starter(): { id: string, position: Vector3, instance: Instance? }?
 	for _, inst in CollectionService:GetTagged(STARTER_TAG) do
 		local id = inst:GetAttribute("SuitcaseId")
 		if type(id) == "string" and inst:IsA("PVInstance") and inst:IsDescendantOf(workspace) then
-			return { id = id, position = inst:GetPivot().Position }
+			return { id = id, position = inst:GetPivot().Position, instance = inst :: Instance }
 		end
 	end
 	return nil

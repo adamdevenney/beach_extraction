@@ -42,6 +42,32 @@ export type CycleSnapshot = {
 	participants: number,
 }
 
+-- Later: scheduled but not announced. NeedsRadio: waiting for a player to call it. Closed: it has left.
+export type ExtractStatus = "Later" | "NeedsRadio" | "Incoming" | "Open" | "Closed"
+
+-- One of this raid's extractions. Names and rules come from the same id in Configs/Destination.
+export type ExtractView = {
+	id: string,
+	status: ExtractStatus,
+	position: Vector3, -- sent because the marker may not be streamed in
+	radio: Vector3?, -- where to call it from, while NeedsRadio
+	opensAt: number?, -- while Incoming
+	closesAt: number?, -- while Open
+}
+
+export type Boarding = {
+	extractId: string,
+	startedAt: number,
+	endsAt: number,
+}
+
+-- The last raid of this session. `saved` turns true only once the store has confirmed it.
+export type LastRaid = { saved: boolean, outcome: RaidOutcome, banked: number, kept: number }
+
+-- Identical items are counted together. `packed` of them are reserved for the next deployment.
+export type StashStack = { itemId: string, count: number, packed: number }
+export type StashView = { stacks: { StashStack }, total: number }
+
 export type PlayerRaidState = {
 	raidId: string, -- this player's own settlement identity
 	cycleId: string?, -- the shared raid they are in
@@ -53,10 +79,11 @@ export type PlayerRaidState = {
 	occupation: OccupationId,
 	inventory: RaidInventory?, -- only between deployment and settlement
 	starterAvailable: boolean, -- their own suitcase is still unopened. First raid only
-	pierRevealed: boolean,
+	extractsRevealed: boolean, -- guidance only: a first raid shows the extractions late, but they already work
+	extracts: { ExtractView }?, -- in play only
 	raidStartedAt: number, -- workspace:GetServerTimeNow() on both sides
-	boardingEndsAt: number?,
-	lastRaid: { saved: boolean }?, -- whether the last raid's result is confirmed
+	boarding: Boarding?,
+	lastRaid: LastRaid?,
 }
 
 export type RaidOutcome = "Extracted" | "Died" | "MissedExtraction" | "DeployFailed" | "Shutdown"
@@ -80,11 +107,6 @@ export type ActionResult = {
 	action: string,
 	ok: boolean,
 	reason: string?,
-}
-
-export type PierMarker = {
-	visible: boolean,
-	position: Vector3?,
 }
 
 return {}

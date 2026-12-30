@@ -6,7 +6,7 @@ local FakeServer = require(script.Parent.FakeServer)
 local FakeStore = require(script.Parent.FakeStore)
 
 local DURATION = 480
-local BOARDING = 5
+local BOARDING = 12
 
 -- Starts boarding so that it finishes `spare` seconds before the deadline.
 local function board(spare: number)
@@ -14,7 +14,7 @@ local function board(spare: number)
 	local server = FakeServer.new(store)
 	local player, knife = server.startRaid("A")
 	store.advance(DURATION - BOARDING - spare)
-	assert(server.raids.startExtract(player))
+	assert(server.board(player))
 	return store, server, player, knife
 end
 
@@ -116,7 +116,7 @@ return {
 		check(store, server, "Extracted", knife)
 
 		store, server, player, knife = board(60)
-		server.state(player).boardingEndsAt += 0.5
+		server.state(player).boarding.endsAt += 0.5
 		store.advance(BOARDING)
 		assert(server.state(player).phase == "Boarding", "the timer ran early and cancelled boarding")
 		store.advance(0.5)

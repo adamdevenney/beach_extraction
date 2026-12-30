@@ -2,8 +2,7 @@
 -- WorldQuery.luau: read-only lookups for player characters and named workspace landmarks.
 -- Shared by the server services. Landmarks may be Parts or Models (anything with a pivot).
 
-local Configs = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Configs")
-local Destination = require(Configs:WaitForChild("Destination"))
+local Reach = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Reach"))
 
 local WorldQuery = {}
 
@@ -32,18 +31,6 @@ function WorldQuery.part(...: string): BasePart?
 	return if found and found:IsA("BasePart") then found else nil
 end
 
--- Every extraction this destination offers.
-function WorldQuery.extracts(): { Vector3 }
-	local found: { Vector3 } = {}
-	for _, name in Destination.extracts do
-		local at = WorldQuery.position("Extracts", name)
-		if at then
-			table.insert(found, at)
-		end
-	end
-	return found
-end
-
 function WorldQuery.humanoid(player: Player): Humanoid?
 	local character = player.Character
 	return if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -59,10 +46,25 @@ function WorldQuery.isNear(root: BasePart?, target: Vector3?, radius: number): b
 	return root ~= nil and target ~= nil and (root.Position - target).Magnitude <= radius
 end
 
+-- True inside an upright cylinder around `center`, so a zone does not reach the floors above and below it.
+function WorldQuery.isInZone(root: BasePart?, center: Vector3, radius: number, height: number): boolean
+	if not root then
+		return false
+	end
+	local offset = root.Position - center
+	return math.abs(offset.Y) <= height and Vector3.new(offset.X, 0, offset.Z).Magnitude <= radius
+end
+
 -- True when the player is alive and within `radius` studs of `target`.
 function WorldQuery.isAliveNear(player: Player, target: Vector3?, radius: number): boolean
 	local humanoid = WorldQuery.humanoid(player)
 	return humanoid ~= nil and humanoid.Health > 0 and WorldQuery.isNear(WorldQuery.root(player), target, radius)
+end
+
+-- False when a wall, floor or terrain is in the way. Check the distance first: this only looks for obstructions.
+function WorldQuery.canReach(player: Player, target: Instance?): boolean
+	local character = player.Character
+	return character ~= nil and target ~= nil and Reach.canReach(character, target)
 end
 
 return WorldQuery

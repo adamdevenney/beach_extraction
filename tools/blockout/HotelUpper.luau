@@ -69,7 +69,7 @@ local function buildBlock(parent: Model, b: Block, rng: Random): number
 	return top + 1.5
 end
 
-local function buildEastRoof(ctx: Kit.Ctx, model: Model, y: number)
+local function buildEastRoof(model: Model, y: number)
 	-- Tall plant screens stop the roof overlooking the marina and pool deck.
 	Kit.box(model, "ScreenNorth", 46, y, -22, 70, y + Metrics.FULL_COVER, -20.8, S.WallShade)
 	Build.arcWall(model, "ScreenEast", 67, -41, 20.5, 1, -62, 62, 7, y, y + Metrics.FULL_COVER, S.WallShade)
@@ -78,7 +78,6 @@ local function buildEastRoof(ctx: Kit.Ctx, model: Model, y: number)
 	Kit.cyl(model, "PadRing", 66, y + 0.2, -42, 7, y + 0.26, { color = C.Ivory, collide = false, query = false, overlap = true })
 	Kit.box(model, "Condenser", 54, y, -33, 58, y + 5, -27, S.Steel)
 	Kit.box(model, "PlanterRoof", 48, y, -56, 53, y + Metrics.LOW_COVER, -48, S.Hedge)
-	Build.site(ctx, "Extraction", "HotelRooftopHelipad", 66, y, -42)
 end
 
 -- Three flights against the garden front, clear of the service door at x 11..20.
@@ -117,7 +116,7 @@ function HotelUpper.build(ctx: Kit.Ctx)
 	Kit.cyl(roof, "StairDrum", -46, west, -34, 5, west + 10, S.Wall)
 	Build.pergola(roof, "PergolaCentral", -8, -46, 10, -32, central, 7)
 	Kit.box(roof, "ChimneyC", 14, central, -30, 18, central + 8, -26, S.Wall)
-	buildEastRoof(ctx, Kit.model(upper, "EastRoof"), tops.EastWing)
+	buildEastRoof(Kit.model(upper, "EastRoof"), tops.EastWing)
 	buildRoofStair(hotel, tops.EastWing)
 	Flora.restOn(upper, Arrival.CANOPY_TOP, Arrival.lowestOverCanopy)
 	local level2 = hotel:FindFirstChild("Level2Slab", true) -- the arcade roof and the ground floor's ceiling

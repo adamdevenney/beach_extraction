@@ -112,7 +112,7 @@ local function buildYacht(ctx: Kit.Ctx)
 end
 
 local function buildExtract(ctx: Kit.Ctx, marina: Model)
-	-- Studio contract: workspace.Extracts.Pier3. RaidService extracts within 14 studs of this pivot.
+	-- Studio contract: workspace.Extracts.Pier3. The boarding zone reaches 14 studs from this pivot.
 	local extract = Kit.model(ctx.extracts, "Pier3")
 	local pad = Kit.box(extract, "ExtractPad", 188, Y.Pier, 32.2, 204, Y.Pier + 0.2, 41.8, { color = C.Rescue, collide = false, query = false })
 	Kit.cyl(extract, "MarkerPost", 196, Y.Pier, 41.2, 0.3, 7, S.Rescue)

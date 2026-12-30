@@ -227,8 +227,8 @@ return {
 		local a, b = server.startRaid("A"), server.startRaid("B")
 		server.extract(a)
 		assert(resets == 0)
-		assert(server.raids.startExtract(b))
-		store.advance(5)
+		assert(server.board(b))
+		store.advance(12)
 		assert(resets == 1)
 	end,
 	["callbacks from an earlier raid do nothing"] = function()
