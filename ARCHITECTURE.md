@@ -6,7 +6,7 @@ GDD.md governs design and CLAUDE.md governs working rules. This file describes w
 
 | Source | Studio location | Contents |
 |---|---|---|
-| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Reach`, `Configs/MarkerConfig`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/SpawnConfig` |
+| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Reach`, `Configs/MarkerConfig`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/MatchConfig`, `Configs/SpawnConfig` |
 | `src/server` | `ServerScriptService.Server` (Script) | `init.server.luau`, `Services/*` |
 | `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView`, `Controllers/ExtractView`, `Controllers/BoardButton`, `Controllers/ResultsView`, `Controllers/ExitMarker`, `Controllers/PromptReach`, `Controllers/StashView` |
 | `tests` | `ServerStorage.Tests` | Test runner and `*.spec` modules. Never replicated to players |
@@ -42,6 +42,7 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving. Each player has a budget of 12 requests, refilled at 4 a second. Anything beyond it is dropped without an answer.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
+- **RaidBoard** and the modules around it: see Matchmaking rules. Not used yet.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
 The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
@@ -118,7 +119,178 @@ Each server runs one raid at a time. `RaidCycle` owns it and knows players only 
 - **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and in the zone. If the server was too busy to look within 0.5s of it, the last check before it decides. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
 - **Clients.** The raid is part of `RaidStateUpdated`, so new arrivals get the current deadline. The countdown runs locally. `RaidEvent` is sent once per event to players in play. Yacht players are told only when admission changes.
 
-For reserved servers, matchmaking would replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
+Matchmaking will replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
+
+## Matchmaking rules
+
+Built and tested in Milestones 4.4.3 and 4.4.3A, but nothing calls it: every raid still runs in the server the player joined. The modules are pure. They call no service, never yield, and take the time and every id from the caller. Each operation is the body of one MemoryStore `UpdateAsync`: it gets the stored value and returns the board to write, or nil to write nothing, plus an outcome.
+
+| Module | Job |
+|---|---|
+| `Configs/MatchConfig` | Timings, limits, protocol version, playable destinations |
+| `RaidBoard` | Lobby side: `pool`, `allocate`, `cancel`, `expire` |
+| `RaidBoardReport` | Raid server side: `report` (heartbeat, arrival, departure), `verify` (may this player still arrive?), `close` |
+| `RaidRanking` | Which raids a party may join, and which is best |
+| `RaidBoardState`, `RaidBoardSchema` | The board's form, counting and expiry. Validation and copying |
+| `RaidHistory` | The raids one player entered recently |
+
+**Pools.** One board per destination, protocol version and Roblox `MatchmakingType`, such as `SunBleachedResort:1:Default`. The board also stores this name, so it is refused under any other key. A new destination needs an entry in `MatchConfig.DESTINATIONS`. Raise `PROTOCOL_VERSION` whenever old and new servers must not share raids.
+
+**Board.** `{ pool, raids, spent }`. A raid is `{ id, createdAt, startedAt, leaseUntil, jobId, revision, mix, tickets }`. `mix` counts the players inside who came alone, in pairs and in threes. A ticket is one party's reservation: `{ id, expiresAt, users, gone }`. `spent` keeps the ids of finished tickets until they would have expired. Every time is already over at exactly its value.
+
+Four questions are kept apart:
+
+| Question | Answered by | Ends |
+|---|---|---|
+| May the raid be offered? | `State.phase`: Starting or Open, not Unlisted | 75s after the start, or when the lease lapses. Never returns |
+| Is a reservation valid? | The ticket on the board | 45s after the ticket was issued, or when used, cancelled, revoked, or its server closes the raid |
+| Is the server alive? | `leaseUntil`: 45s from creation, then 40s from each report | When it lapses. This proves nothing about the server, so it does not cancel reservations |
+| May this player come in? | The raid server, after `verify` | Its decision is final |
+
+Standard admission closes 90s after the start. `verify` marks anyone arriving after that as `late`: only a reservation lets them in. A ticket issued just before 75s is good until just before 120s, which is the latest anyone can arrive.
+
+| Ticket issued 74s after the start | Offered to others | This ticket |
+|---|---|---|
+| 74s to 75s | Yes | Valid |
+| 75s to 90s | No | Valid |
+| 90s to 119s | No | Valid, `late` |
+| From exactly 119s | No, and the raid leaves the board | `Expired` |
+
+An Unlisted raid stays on the board only while somebody holds a valid reservation for it. So `NoRaid` and `Retired` also tell the server that nobody is still expected. A raid also leaves when its server closes it, or when the last seat of an empty Starting raid is cancelled. Nothing puts it back: only `allocate` adds a raid, and only under a new id. A lapsed raid can still settle seats but is never offered again.
+
+### Allocation
+
+The first line that applies decides.
+
+| Check | Result |
+|---|---|
+| Malformed request, duplicate member, more than 3 players, issued in the future | `BadRequest` |
+| Stored board damaged or from another pool | `Malformed`, nothing written |
+| Ticket already holds seats, same party and issue time | The same raid again, nothing written |
+| Ticket already holds seats, anything else | `Contradictory` |
+| Ticket used up, cancelled, revoked or lost with its raid | `Spent` |
+| Ticket 45s old | `Expired` |
+| A member holds a seat under another ticket | `AlreadyReserved` |
+| A member entered 16 raids that started in the last 105s | `TooManyRecentRaids` |
+| One or more raids are eligible | The whole party gets seats in the best one |
+| None is | The whole party gets seats in a new Starting raid (`RaidIdInUse` if its id is not new) |
+| The result would exceed the storage budget | `BoardFull`, nothing written or evicted |
+
+- **Eligible:** Starting or Open, room for the whole party, and no member who entered it recently.
+- **Best:** the lowest band of average difference in party size (bands of 0.5), then the most players and reservations, then the latest start, then the oldest, then the lowest id. A raid with nobody in it comes last. Preferences never exclude a raid, so a small population still meets.
+- **Outcome.** `arriveBy` is when the ticket expires. `live` is false when a repeated ticket belongs to a raid whose lease has lapsed.
+
+### Invariants
+
+- Players inside plus live reservations never exceed 12. A report turns seats into occupants in the same write that counts them.
+- A player has at most one live reservation per board, and a party is always seated in one raid.
+- **Tickets.** Cancelling and settling name the ticket, so a late one cannot touch a newer reservation. Cancelling a whole ticket the board has never seen marks it as spent, so a reservation still on its way cannot land afterwards.
+- **Reports.** The first server to report owns the raid. Other servers get `NotOwner`. Its reports are numbered: an equal number is a `Duplicate`, a lower one is `Stale`, and neither extends the lease. The lease runs from when the report was sent.
+- **Overfull.** The raid server is right about who is inside. If that leaves too few places, the newest reservations are revoked, complete parties first. Each entry returned names the seats lost and the whole `party`, so the server can see when someone inside has been separated from the others. If that answer is lost, the repeat says only `Duplicate`, but `verify` and `allocate` both answer `Spent`.
+- **No orphans.** Only four things end a valid reservation: use, cancellation, revocation and `close`. The last two return the seats.
+- The re-entry rule is below.
+- The board says nothing about who owns a profile or its items. That stays with `TransferRules`.
+
+### Re-entry
+
+A player who entered a raid must never be given a new reservation for it. `RaidHistory` records the raid when they enter, not when they reserve, and keeps it until 105s after the raid *started*.
+
+- **Why that is enough.** No new reservation can be made from 75s after the start. If the board never hears of the start, the last lease ends at most 45s after it. Unlisted is permanent and raid ids are never reused, so no later path exists. The other 30s cover clock differences.
+- **Old reservations.** A player holds one per board, and entering uses it up. If the report of that entry was lost, `verify` still says yes, so the server must check its own list of who has been inside.
+- **Late arrivals** enter raids that are already unlisted. After 105s there is nothing to record.
+- **Restarts.** A restarted raid server has a new JobId and gets `NotOwner`. A restarted lobby loses the history unless it is stored elsewhere.
+- **Limit.** 16 entries. Reaching it takes 16 raids that all started within 105s, one every 7s with two teleports each, so real play should not. It was 8 raids in 120s, which a fast player could have reached. A full list blocks the player until an entry expires, because dropping one could send them back.
+
+### Storage
+
+`RaidBoardState.cost` counts what cannot change exactly, and what can still grow at its longest: server id, start time, revision and partly used parties. It is never less than the JSON size, now or after any later report or cancellation. Reservations stop at 24 KB of the 32 KB limit. Cancelling a ticket the board has never seen may go on to 28 KB, because otherwise a full board would refuse the one thing that makes an uncertain reservation safe. Reports and other cancellations only lower the cost and are never refused for size. MemoryStore's own accounting has not been measured.
+
+### Simulated capacity
+
+These figures come from `tests/BoardSim.luau`, not from Roblox services. The model assumes that writes are instant and never conflict; 60% solo, 25% duo and 15% trio parties; 6–18s of travel (3% take 25–55s); 40–420s in the raid and 5–40s on the yacht; 3% failed and 1% lost teleports; 2% lost answers; 5% lost reports; back-off from 2s to 15s; and 120s of patience. Each run is 900s with one seed. "At once" means everyone's first deployment falls within 5s, "staggered" within 300s.
+
+| Players | Refused / requests | Gave up | p95 delay | Players at once per raid | Largest board | Updates a minute, mean / peak |
+|---|---|---|---|---|---|---|
+| 1 staggered | 0 / 4 | 0 | 3s | 1.0 | 329 | 1 / 5 |
+| 1 at once | 0 / 4 | 0 | 3s | 1.0 | 329 | 1 / 5 |
+| 8 staggered | 0 / 22 | 0 | 0s | 3.9 | 529 | 6 / 12 |
+| 8 at once | 0 / 19 | 0 | 0s | 3.5 | 729 | 6 / 16 |
+| 30 staggered | 0 / 82 | 0 | 0s | 9.1 | 1,322 | 14 / 28 |
+| 30 at once | 0 / 99 | 0 | 0s | 8.8 | 2,727 | 18 / 64 |
+| 60 staggered | 0 / 119 | 0 | 0s | 10.6 | 1,529 | 23 / 37 |
+| 60 at once | 0 / 134 | 0 | 0s | 10.6 | 4,446 | 27 / 104 |
+| 100 staggered | 0 / 195 | 0 | 0s | 11.6 | 1,779 | 38 / 52 |
+| 100 at once | 0 / 223 | 0 | 0s | 11.1 | 7,410 | 45 / 191 |
+| 250 staggered | 0 / 535 | 0 | 0s | 11.9 | 4,845 | 103 / 139 |
+| 250 at once | 0 / 609 | 0 | 0s | 11.7 | 18,940 | 119 / 472 |
+| 400 staggered | 0 / 838 | 0 | 0s | 11.9 | 6,521 | 160 / 218 |
+| 400 at once | 222 / 1,193 | 0 | 13s | 11.8 | 22,505 | 204 / 959 |
+| 500 staggered | 0 / 1,042 | 0 | 0s | 11.9 | 9,355 | 201 / 305 |
+| 500 at once | 560 / 1,800 | 0 | 30s | 11.9 | 23,041 | 274 / 1,374 |
+| 1,000 staggered | 0 / 2,061 | 0 | 0s | 11.9 | 15,488 | 406 / 532 |
+| 1,000 at once | 2,750 / 5,042 | 0 | 92s | 11.9 | 22,993 | 636 / 3,294 |
+| 1,500 staggered | 46 / 3,257 | 0 | 0s | 11.9 | 22,247 | 623 / 862 |
+| 1,500 at once | 6,396 / 9,004 | 406 | 102s | 11.9 | 22,994 | 923 / 5,366 |
+
+The median delay was 0s in every run, and no run broke a rule. Between 0% and 2.7% of seats expired unused. Every refusal was `BoardFull`. Retrying every second instead of backing off turned 1,500 players at once into 40,647 updates in the busiest minute.
+
+- **Storage** holds about 250 players deploying at once, or about 1,200 deploying again steadily (4 seats a second). Three more seeds each agreed: none refused at 1,200, a few at 1,350.
+- **Conflicts** are not in the model. At an assumed 100ms per update one key can do 600 a minute, so plan for 500 concurrent players per board until live latency is measured.
+
+### Sharding later
+
+One board per pool is enough until live figures say otherwise. Recommended design:
+
+- **Keys.** Add a shard number to the pool name. Raid ids are unique, so history and reports work unchanged. A raid, its tickets and its reports stay in one shard, so parties stay whole.
+- **Choosing.** Publish the number of active shards and keep it at 1 for a small population. Each lobby server has a home shard, from a hash of its JobId. It tries home first, so neighbours meet.
+- **Before creating a raid** at home, look for one to join in one other shard, using a copy cached for a few seconds. This needs a join-only option on `allocate`, which does not exist yet.
+- **No duplicates.** The board only guarantees one reservation per player within a shard. A lobby must therefore resolve a ticket in one shard before trying another. If that fails, the profile record still allows only one transfer, so the worst case is a wasted seat for 45s.
+- **Full.** Try at most two shards per attempt, then back off as below. When all are full the player keeps waiting on the yacht with nothing reserved. Never start a raid outside the board.
+- **Shrinking.** Stop allocating to a shard, then drop it after 120s.
+
+Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of requests, a board above 17 KB, more than 5% of updates retried because of conflicts, or a p95 allocation above 1s. Updates to one key run one after another, so conflicts may come before storage: at 5 updates a second and 100ms each, the key is busy half the time.
+
+### Contract for Milestone 4.4.4
+
+**Tickets and retries**
+
+| What the lobby knows | Next step |
+|---|---|
+| `Reserved` | Travel. If `live` is false, cancel and use a new ticket |
+| Error or no answer | Uncertain. Repeat the same ticket with the same `issuedAt`, `newRaidId` and party |
+| Uncertain, and the lobby wants to stop or start again | Cancel the whole ticket until that is confirmed, or wait until 45s after `issuedAt` plus the clock allowance. Only then make a new ticket |
+| `BoardFull`, and no earlier try was uncertain | Nothing is held. Back off, then use a new ticket, so that the next reservation gets its full 45s |
+| `Spent`, `Expired` | Over. Use a new ticket |
+| `AlreadyReserved` | A member still has another ticket. Cancel it first |
+| `Contradictory`, `BadRequest`, `RaidIdInUse` | A bug. Log it and stop |
+
+- A new attempt always gets a new ticket and a new `newRaidId`, both GUIDs made on the server.
+- Back off from 2s, doubling to 15s, with random jitter. Allow one unresolved ticket per party.
+
+**BoardStore**
+- Read the clock inside the transform, on every attempt. Use `os.time()`: every server compares these times, and whole seconds keep the board small.
+- Return nil when the operation does. Treat an error as uncertain.
+- Set the key to expire after about 180s. A board with a live raid is written more often, and a damaged board clears itself.
+- Log board size, `cost` with `BoardFull`, conflicts and latency. These are the sharding triggers.
+
+**Matchmaker**
+- Build the pool from server-side values. Run the search of about 3s.
+- The raid id is also the `TeleportOptions.ReservedServerId` and the `cycleId`, so the board needs no access codes.
+- Supply each member's history from storage that survives a lobby restart. If it cannot be read, only the raid server prevents re-entry.
+- Cancel each seat whose teleport failed. Offer the profile only after `Reserved`, and let the offer expire at `arriveBy`, not 45s after it is made.
+
+**Raid server**
+- Prove from its own reserved server id that it runs this raid. Being first to report is not proof for `cycleOwner`.
+- Report once before admitting anyone, because `verify` answers only the server that owns the raid.
+- Admit a player only with an `Admissible` answer, a free place, and no earlier visit to this raid. If the board cannot be read, use the `arriveBy` in the accepted profile transfer.
+- Report each arrival at once, then every 15s. Number the reports, and repeat every settled seat until a report is confirmed. Handle `revoked`.
+- Keep reporting until `Retired` or `NoRaid`, which may be 120s after the start. Then admit nobody else. After `NotOwner`, admit nobody at all. Players inside keep playing either way.
+
+**RaidCycle**, unchanged so far, does four things that do not fit:
+- It ends the raid as soon as nobody is inside or deploying, and starts another. It must wait until no reservation is left, or a party's second member finds the raid gone.
+- It makes its own ids. The id must come from the board, and a server must never run a second raid.
+- It refuses everyone after 90s. It must let reservations in until `arriveBy`.
+- It counts places from its own members only. Reserved seats must count too.
 
 ## Arrival points
 
@@ -277,7 +449,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. They never touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
@@ -313,7 +485,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - A production data store. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - Squad spawning. Loot amounts that scale with population.
-- Weather, disaster effects, matchmaking and teleporting. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
+- Weather, disaster effects and teleporting. Matchmaking has rules but no MemoryStore, search or live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.
