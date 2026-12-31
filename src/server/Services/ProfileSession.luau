@@ -7,6 +7,7 @@ local Inventory = require(script.Parent.Inventory)
 local Profile = require(script.Parent.Profile)
 local ProfileSchema = require(script.Parent.ProfileSchema)
 local ProfileUpdate = require(script.Parent.ProfileUpdate)
+local RaidHistory = require(script.Parent.RaidHistory)
 local TransferRules = require(script.Parent.TransferRules)
 
 export type Storage = ProfileUpdate.Storage
@@ -24,6 +25,7 @@ export type Session = {
 	busy: boolean,
 	waiting: { thread },
 	offered: string?, -- the transfer that closed this session
+	history: RaidHistory.History, -- kept in the record and not in its data, so that no save can change it
 }
 
 -- The functions below run inside UpdateAsync, possibly several times, so they must not yield or keep state.
@@ -90,6 +92,7 @@ function ProfileSession.claim(deps: Deps, key: string, claimant: TransferRules.C
 	local revision = 0
 	local confirmed: ProfileSchema.Data = {}
 	local refusal: string? = nil
+	local history = RaidHistory.read(nil, 0)
 	newestClaims[id] = claim
 	local result = ProfileUpdate.run(deps, key, function(record: any): any?
 		profile, revision, refusal = nil, 1, nil
@@ -116,6 +119,7 @@ function ProfileSession.claim(deps: Deps, key: string, claimant: TransferRules.C
 			return nil
 		end
 		local new = if record then table.clone(record) else {}
+		history = RaidHistory.read(new.played, deps.now())
 		refusal = takeOver(decision, claimant, loaded, new)
 		if refusal then
 			return nil
@@ -150,6 +154,7 @@ function ProfileSession.claim(deps: Deps, key: string, claimant: TransferRules.C
 		busy = false,
 		waiting = {},
 		offered = nil,
+		history = history,
 	},
 		nil,
 		false

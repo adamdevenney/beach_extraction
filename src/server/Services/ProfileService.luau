@@ -13,6 +13,7 @@ local ProfileSchema = require(script.Parent.ProfileSchema)
 local ProfileSession = require(script.Parent.ProfileSession)
 local ProfileStorage = require(script.Parent.ProfileStorage)
 local ProfileTransfer = require(script.Parent.ProfileTransfer)
+local RaidHistory = require(script.Parent.RaidHistory)
 
 type Entry = {
 	id: string,
@@ -219,6 +220,13 @@ function ProfileService.confirmed(player: Player): ProfileSchema.Data?
 	local entry = entries[player]
 	local session = if entry and not entry.released then entry.session else nil
 	return if session and session.status == "Open" then session.confirmed else nil
+end
+
+-- The raids this player entered recently, for matchmaking. Nil when that is not known, or whenever `get` gives nil.
+function ProfileService.played(player: Player): { RaidHistory.Played }?
+	local entry = entries[player]
+	local session = if ProfileService.get(player) and entry then entry.session else nil
+	return if session then RaidHistory.known(session.history, Clock.utc()) else nil
 end
 
 -- Yields. True only when the store has confirmed the profile as it is now.

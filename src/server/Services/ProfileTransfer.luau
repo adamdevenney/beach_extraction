@@ -4,6 +4,7 @@
 
 local Profile = require(script.Parent.Profile)
 local ProfileSession = require(script.Parent.ProfileSession)
+local RaidHistory = require(script.Parent.RaidHistory)
 local TransferRules = require(script.Parent.TransferRules)
 
 type Deps = ProfileSession.Deps
@@ -103,18 +104,32 @@ end
 -- Yields. Must be confirmed before the player gets control, loot or insurance. It saves the whole profile, so changes that
 -- belong to entering the raid can be made just before. False means not confirmed: repeat it, or settle as DeployFailed.
 -- A crash meanwhile returns the same items whether or not it landed, because nothing can be insured before it is confirmed.
-function ProfileTransfer.enter(deps: Deps, session: Session): (boolean, string?)
-	return ProfileSession.apply(deps, session, {
+-- The same write adds the shared raid to the player's history. `startedAt` is when that raid began, nil when this player is
+-- the one who starts it. If it then begins later than that, enter again: the entry is extended, never doubled.
+function ProfileTransfer.enter(deps: Deps, session: Session, startedAt: number?): (boolean, string?)
+	local history = session.history
+	local ok, reason = ProfileSession.apply(deps, session, {
 		closes = false,
 		amend = function(record, new)
 			if not new.admission or not owns(deps, record, session.claimant) then
 				return "StaleOperation"
 			end
+			local now = deps.now()
+			local saved = RaidHistory.read(new.played, now)
+			local played = RaidHistory.record(saved.entries, new.admission.cycleId, startedAt or now, now)
+			if not played then
+				return "TooManyRecentRaids"
+			end
+			new.played, history = played, { entries = played, unknownUntil = saved.unknownUntil }
 			new.admission = table.clone(new.admission)
 			new.admission.entered = true
 			return nil
 		end,
 	})
+	if ok then
+		session.history = history
+	end
+	return ok, reason
 end
 
 return ProfileTransfer

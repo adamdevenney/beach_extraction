@@ -59,6 +59,17 @@ It takes about 15 seconds, uses a new map that nothing else reads, spends about 
 data is separate from live servers. All its rivals run in one server, so it says nothing about independent servers. Through
 Studio MCP it also needs the `memory-store.hash-map:write` permission, which is off by default.
 
+### Real matchmaking check
+
+`tests/MatchLive.luau` does the same for `Matchmaker`, with two lobbies in one server and made-up players:
+
+```lua
+require(game:GetService("ServerStorage").Tests.MatchLive).run()
+```
+
+It takes about 15 seconds and about 80 request units, uses a new map of its own and removes its key. Four lines must begin
+with `PASS`. It reads no profiles. Like `BoardLive`, it cannot run through Studio MCP without the write permission.
+
 ## Update tools
 
 1. Change one version in `rokit.toml`, then `rokit install`.

@@ -42,7 +42,7 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving. Each player has a budget of 12 requests, refilled at 4 a second. Anything beyond it is dropped without an answer.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
-- **RaidBoard**, **BoardStore** and the modules around them: see Matchmaking rules. Not used yet.
+- **RaidBoard**, **BoardStore**, **Matchmaker** and the modules around them: see Matchmaking rules. Not used yet.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
 The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
@@ -123,7 +123,7 @@ Matchmaking will replace the choice of raid in `RaidService.deploy`. For now a b
 
 ## Matchmaking rules
 
-Built and tested in Milestones 4.4.3 and 4.4.3A. `BoardStore` runs them on a shared board, but nothing in the game calls it: every raid still runs in the server the player joined. The rule modules are pure. They call no service, never yield, and take the time and every id from the caller. Each operation is the body of one MemoryStore `UpdateAsync`: it gets the stored value and returns the board to write, or nil to write nothing, plus an outcome.
+Built and tested in Milestones 4.4.3 and 4.4.3A. `BoardStore` runs them on a shared board and `Matchmaker` searches with it, but nothing in the game calls it: every raid still runs in the server the player joined. The rule modules are pure. They call no service, never yield, and take the time and every id from the caller. Each operation is the body of one MemoryStore `UpdateAsync`: it gets the stored value and returns the board to write, or nil to write nothing, plus an outcome.
 
 | Module | Job |
 |---|---|
@@ -132,7 +132,7 @@ Built and tested in Milestones 4.4.3 and 4.4.3A. `BoardStore` runs them on a sha
 | `RaidBoardReport` | Raid server side: `report` (heartbeat, arrival, departure), `verify` (may this player still arrive?), `close` |
 | `RaidRanking` | Which raids a party may join, and which is best |
 | `RaidBoardState`, `RaidBoardSchema` | The board's form, counting and expiry. Validation and copying |
-| `RaidHistory` | The raids one player entered recently |
+| `RaidHistory` | The raids one player entered recently, and reading them from a saved record |
 
 **Pools.** One board per destination, protocol version and Roblox `MatchmakingType`, such as `SunBleachedResort:1:Default`. The board also stores this name, so it is refused under any other key. A new destination needs an entry in `MatchConfig.DESTINATIONS`. Raise `PROTOCOL_VERSION` whenever old and new servers must not share raids.
 
@@ -195,10 +195,12 @@ The first line that applies decides.
 
 A player who entered a raid must never be given a new reservation for it. `RaidHistory` records the raid when they enter, not when they reserve, and keeps it until 105s after the raid *started*.
 
-- **Why that is enough.** No new reservation can be made from 75s after the start. If the board never hears of the start, the last lease ends at most 45s after it. Unlisted is permanent and raid ids are never reused, so no later path exists. The other 30s cover clock differences.
+- **Why that is enough.** No new reservation can be made from 75s after the start. If the board never hears of the start, the last lease ends at most 45s after it. Unlisted is permanent and raid ids are never reused, so no later path exists. The other 30s cover clock differences. The raid itself runs for 480s: the entry ends because the raid can no longer be offered, not because it is over.
 - **Old reservations.** A player holds one per board, and entering uses it up. If the report of that entry was lost, `verify` still says yes, so the server must check its own list of who has been inside.
 - **Late arrivals** enter raids that are already unlisted. After 105s there is nothing to record.
-- **Restarts.** A restarted raid server has a new JobId and gets `NotOwner`. A restarted lobby loses the history unless it is stored elsewhere.
+- **Restarts.** A restarted raid server has a new JobId and gets `NotOwner`. A restarted lobby reads the history from the profile record.
+- **Saved** as `played` in the profile record, next to `admission`, in the same write that confirms the entry (`ProfileTransfer.enter`). See Persistence.
+- **Unreadable history.** The profile still loads, but matchmaking refuses the player until 105s after loading. By then no raid it could have named can be offered any more, although some may still be running. Nothing is guessed, and nobody is locked out of their items.
 - **Limit.** 16 entries. Reaching it takes 16 raids that all started within 105s, one every 7s with two teleports each, so real play should not. It was 8 raids in 120s, which a fast player could have reached. A full list blocks the player until an entry expires, because dropping one could send them back.
 
 ### Storage
@@ -235,7 +237,71 @@ Built in Milestone 4.4.4A and called by nothing yet.
 - **Late answers.** A service call cannot be cancelled. Once its time is up its answer is ignored, and its transform writes nothing if it runs again.
 - **Shutdown.** After `stop`, `allocate` starts nothing and offers no board. Everything else gets one try.
 
-Documented by Roblox: the atomic update, 32 KB a value, 128 characters a key, 1000 + 120 units a minute per player, 64 KB + 1.2 KB of memory per player, about 5,000 write units a minute on one key, and separate data for Studio. Assumed, until `tests/BoardLive.luau` has run: that a cancelled update does not renew the expiry, that `GetAsync` sees the latest write, and how the service handles real contention.
+Documented by Roblox: the atomic update, 32 KB a value, 128 characters a key, 1000 + 120 units a minute per player, 64 KB + 1.2 KB of memory per player, about 5,000 write units a minute on one key, and separate data for Studio. `tests/BoardLive.luau` passed in Studio, from one server: 266–284ms for a write, 134ms for an update that writes nothing, 134–149ms for a read. Eight rivals got 24 seats in two raids with 26 transforms, the slowest after 2,784ms. A board of 23,821 bytes cost 28,639 by our own count. Independent servers have not been measured.
+
+### Searching
+
+Built in Milestone 4.4.4B and called by nothing yet. One `Matchmaker` per lobby server, for all destinations.
+
+| Module | Job |
+|---|---|
+| `Matchmaker` | The API: `begin`, `cancel`, `leave`, `take`, `failed`, `revoked`, `close`. Decides who owns the seats |
+| `MatchRequest` | One party's request: phases and which may follow which. Pure |
+| `MatchSearch` | The loop that finds seats, one ticket at a time |
+| `MatchPolicy` | Time limits, back-off, and what each `BoardStore` answer means. Pure |
+| `MatchRelease` | Gives seats back until that is certain or they have expired |
+| `MatchIndex`, `MatchCooldown` | Which request each player is in. When a new search may start |
+
+| Phase | Meaning | Who owns the seats |
+|---|---|---|
+| none | Idle | Nobody |
+| `Searching` | A new ticket is being tried, or the next one is waiting | The search, while a call is under way |
+| `Resolving` | An answer was `Unknown`. The same ticket is repeated | The search |
+| `Reserved` | The whole party has seats | `Matchmaker` |
+| `HandedOff` | `take` returned them, once | The caller of `take` |
+| `Cancelling` | They are being given back. The party stays `Busy` | `MatchRelease` |
+| `Cancelled`, `Expired`, `Failed` | Over, with a `reason` and sometimes `retryAfter` | Nobody |
+
+Every change of phase makes a new generation. A search that wakes up in another generation stops, so a late answer changes nothing. Only `take` gives permission to deploy.
+
+| Limit | Seconds | Then |
+|---|---|---|
+| Search | 3 | No new ticket. An answer still on its way is waited for |
+| One `BoardStore` call | 6, or what is left of 12 | `Unknown` or `Unavailable` |
+| Whole search | 12 | `Failed`, `TimedOut`, and the seats are given back |
+| Reservation | 45 from its ticket | `Expired`. `take` refuses with less than 15 left |
+| Giving back | 50 from the ticket | Over by itself, clock differences included |
+| `close` | Chosen by the caller | One more try for everything, then left to expire |
+
+- **Speed.** The first answer ends the search at once. No player waits for others to appear.
+- **Repeats.** An uncertain ticket is repeated after 2s, 4s and so on, unchanged. Only `BoardCall.settles` ends the doubt. A definite refusal gets a new ticket after a pause of 1–2s, if the 3s allow it.
+- **Pauses.** After `Full` or `Unavailable` that party starts no new search for that destination for 2s, doubling to 15s, each shortened at random by up to half. Everyone on the server is held back in the same way only once a second, unrelated party has been refused with no success in between. That points to the board and not to one request. Any reservation ends all these pauses at once, and failures are forgotten 15s after their pause. Nothing is shared between servers or destinations. After a player cancels, that party waits 5s, because each cancelled ticket stays on the shared board for 45s.
+- **Parties.** One to three players of this server, supplied by the server. Everyone's history must be known. All are avoided. Before the hand-over, one member leaving cancels the request for all, and the others can deploy again. After it, only the seats of the given UserIds are given back, under the ticket and issue time of the reservation, because the others may have arrived.
+- **Leaving after the hand-over** counts as travelling, so the seat is kept. If they really quit, it expires.
+- **Counts.** `metrics` covers requests, tickets, phases and time to a reservation, `releases` whole releases, and `BoardStore.metrics` single calls. `outstanding` gives what is open now.
+
+**Measured** with `tests/MatchLive.luau` on 2026-12-31, on the real memory store from Studio. Two lobbies in one server, one run, all four parts passed.
+
+| Step | Time |
+|---|---|
+| First search | 300ms |
+| Joining from the other lobby | 300ms |
+| Cancelling 0, 100 and 250ms into a search | 300ms, 701ms, 267ms |
+| Eight parties of three at once, all reserved | 2,899ms until the last |
+
+It took 35 calls and 66 transforms. These are single samples, not percentiles. The crowd finished just within the 3s search, so a busier board will pass it, and then the 6s call limit matters. Not measured: independent servers, live servers, real clock differences, and how many players one board can serve.
+
+**Simulated delays** from `MatchFuzz`, not from Roblox. A write takes 0.15–0.3s, now and then 2–4s, with 20 parties on 5 yachts. A working service: p50 0.25s, p95 0.85s, longest 1.5s, all seated. With 20% of calls failing, 90% during 10s of every 40, and 30% of parties giving up: p50 0.75s, p95 8.6s, longest 10.2s, 623 of 708 seated, and 61 of the rest gave up on purpose.
+
+### Playing alone during an outage
+
+Not built. When the store is down the search fails, and the player keeps everything and can try again. At low population nothing is needed: a lone player gets a new raid at once. A raid outside the board is only safe if all of this holds:
+
+- No ticket of the player is in doubt. After an `Unknown` that takes a confirmed cancellation or 50s.
+- It is a new reserved server with a new id that is never put on a board, so nobody else can be sent there.
+- The profile store works. The usual offer, acceptance and entry are still required, and the entry is still recorded.
+- That server proves from its own reserved server id that it runs the raid, because it has no board to report to.
+- Starts are limited per server, or an outage opens one server for every player.
 
 ### Simulated capacity
 
@@ -282,7 +348,7 @@ One board per pool is enough until live figures say otherwise. Recommended desig
 
 Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of requests, a board above 17 KB, more than 5% of updates retried because of conflicts, or a p95 allocation above 1s. Updates to one key run one after another, so conflicts may come before storage: at 5 updates a second and 100ms each, the key is busy half the time.
 
-### Contract for Milestone 4.4.4
+### Contract for Milestone 4.4.5
 
 **Tickets and retries**
 
@@ -306,15 +372,18 @@ Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of request
 - Call `stop` from `BindToClose`, then cancel what is still held.
 - Read `metrics` for board size, `BoardFull`, conflicts and delays. These are the sharding triggers.
 
-**Matchmaker**
-- Build the pool from server-side values. Run the search of about 3s.
-- The raid id is also the `TeleportOptions.ReservedServerId` and the `cycleId`, so the board needs no access codes.
-- Supply each member's history from storage that survives a lobby restart. If it cannot be read, only the raid server prevents re-entry.
-- Cancel each seat whose teleport failed. Offer the profile only after `Reserved`, and let the offer expire at `arriveBy`, not 45s after it is made.
+**Matchmaker** (built, see Searching)
+- Make one per lobby with every playable store. `played` is `ProfileService.played`, `id` a new GUID, and the clocks are those of `BoardStorage.deps`. Never pass on users or histories that came from a client.
+- Call `take` when a request is `Reserved`. Then begin the raid in each profile and offer it, with the reservation's `arriveBy` as the end of the offer, not 45s from then. Teleport only players whose offer is confirmed.
+- The raid id is also the `TeleportOptions.ReservedServerId` and the `cycleId`, so the board needs no access codes. `RaidHistory` depends on `cycleId` being the raid id.
+- For every player whose offer or teleport failed, take the offer back and call `failed` with the reservation's `requestId` and their UserId. The two are independent, so do both. Never cancel the ticket as a whole.
+- Call `leave` from `PlayerRemoving` and `close` from `BindToClose`, at the same time as the profiles are released.
+- Members are accepted one by one. If one arrives and another does not, the first plays on alone. The other returns to the yacht and may be sent to the same raid later, because they never entered it.
 
 **Raid server**
 - Prove from its own reserved server id that it runs this raid. Being first to report is not proof for `cycleOwner`.
 - Report once before admitting anyone, because `verify` answers only the server that owns the raid.
+- Fix the raid's start before the first player enters and pass it to `ProfileTransfer.enter`. If the raid then starts later than that, enter again with the later time.
 - Admit a player only with an `Admissible` answer, a free place, and no earlier visit to this raid. If the board cannot be read, use the `arriveBy` in the accepted profile transfer.
 - Report each arrival at once, then every 15s. Number the reports, and repeat every settled seat until a report is confirmed. Handle `revoked`.
 - Keep reporting until `Retired` or `NoRaid`, which may be 120s after the start. Then admit nobody else. After `NotOwner`, admit nobody at all. Players inside keep playing either way.
@@ -403,7 +472,7 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 
 **Stores.** Only the development universe (`DEV_UNIVERSE_ID` in `ProfileStorage`) is configured. Live development servers use `Profiles_Dev` and Studio uses `Profiles_Studio`, both keyed `User_<UserId>`. Any other published experience gets errors, so nobody can deploy there until a production store is chosen. A local file with no universe keeps profiles in memory and warns.
 
-**Record.** `{ data, revision, writer, claim, lock = { id, renewedAt }, transfer, admission, cancelled }`. The last three are optional: see Handoff. `claim` is missing from records saved before 4.4.2A, which load normally. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
+**Record.** `{ data, revision, writer, claim, lock = { id, renewedAt }, transfer, admission, cancelled, played }`. The last four are optional: see Handoff. `claim` is missing from records saved before 4.4.2A, which load normally. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
 
 **Ownership.** Each load has a unique session id. Claiming the lock, migrating and recovering an old raid are one atomic write. That write also saves a `claim`, a GUID made on the server for every call, so two sessions that share an id are told apart and only the newest is valid. Every later write checks inside `UpdateAsync` that the record still holds its claim. If not, the write is cancelled and the player is kicked. Unlocking removes the claim, so nothing written afterwards can be confirmed. A lock expires 150s after its last renewal, and every save renews it.
 
@@ -413,7 +482,7 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 |---|---|---|
 | `offer` | Reserves the equipment and adds `transfer` | None |
 | `accept` | Replaces `transfer` with `admission`, `entered = false` | Raid server |
-| `enter` | Sets `entered`. Must be confirmed before control, loot or insurance | Raid server |
+| `enter` | Sets `entered` and adds the raid to `played`. Must be confirmed before control, loot or insurance | Raid server |
 | `cancel`, or loading on a yacht | Removes `transfer`, restores the equipment, remembers the id in `cancelled` | Lobby |
 | Settlement | Removes `admission` | As for any save |
 
@@ -423,6 +492,8 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 - A record whose ownership fields are malformed or contradict each other is refused and left alone, also by unlocking.
 - **Sealing.** An offer seals the profile in the same step that copies it. `Inventory` then refuses finds, insurance and settlement, even through references taken earlier, and `ProfileService.get` returns nil. Fields outside `holdings` are protected only by `get`, so do not keep a profile across a yield to change them. The seal is lifted when the offer certainly failed, or when a later save lands, because then the offer never can. Finding no offer in the record is not enough: a request without an answer may still land.
 - **After a failed offer** the caller repeats the same offer, or commits and then settles `DeployFailed` if `get` returns the profile. An autosave also resolves the doubt. If the offer had landed, the session closes and `cancel` takes it back.
+- **Raids played.** `played` holds `{ raidId, expiresAt }` for the last raids entered, 16 at most, about 1.3 KB. Only `enter` changes it, so offers, acceptances, failed teleports and Combined raids never count. It costs no extra request. It is kept beside `data` because servers from 4.4.2 on carry over record fields they do not know, but drop unknown fields of `data`. So no new schema version is needed. Servers older than 4.4.2 drop it, like the handoff itself.
+- An entry that lands without an answer, and is then settled as `DeployFailed`, stays in `played`. The player avoids that raid for up to 105s, which is the safe side.
 - **Entry without an answer** is not confirmed. Repeat it, or settle as `DeployFailed`. A crash in between recovers under either label with the same items, because nothing can be insured before entry is confirmed. No extra request is spent on telling the labels apart.
 
 **Before anything calls the handoff.** None of this is built or proven yet:
@@ -482,7 +553,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. `BoardStore`, `BoardStoreFailure` and `BoardStoreLimits` specs run several servers on `tests/FakeMemory.luau`, a simulated hash map with latency, versions, expiry, lost answers and late writes. `BoardStoreFuzz` runs lobbies and raid servers on it with random faults and clocks a second apart, and checks that nothing the store called over ever returns. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. `BoardStore`, `BoardStoreFailure` and `BoardStoreLimits` specs run several servers on `tests/FakeMemory.luau`, a simulated hash map with latency, versions, expiry, lost answers and late writes. `BoardStoreFuzz` runs lobbies and raid servers on it with random faults and clocks a second apart, and checks that nothing the store called over ever returns. `Matchmaker`, `MatchCancel`, `MatchClose` and `MatchUncertain` specs run lobbies from `tests/MatchHelpers.luau` on that board. `MatchHistory` covers the saved history. `MatchJourney` takes one player through search, handoff, raid and return with failures at every step, and compares items and history. `MatchFuzz` runs whole populations through `tests/MatchSim.luau`. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
@@ -518,7 +589,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - A production data store. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - Squad spawning. Loot amounts that scale with population.
-- Weather, disaster effects and teleporting. Matchmaking has rules and storage but no search or live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
+- Weather, disaster effects and teleporting. Matchmaking has rules, storage and a search but no live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.
