@@ -1,14 +1,13 @@
 --!strict
 -- BoardStorage.luau: where boards are stored. The only module that touches MemoryStoreService.
--- Only the development experience is configured. Any other gets nil, so it cannot be written by accident.
+-- Only the places in Places.luau are configured. Any other gets nil, so it cannot write by accident.
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local RunService = game:GetService("RunService")
 
 local BoardCall = require(script.Parent.BoardCall)
 local Clock = require(script.Parent.Clock)
-
-local DEV_UNIVERSE_ID = 10792456490
+local Places = require(script.Parent.Places)
 
 -- How boards are stored. What they mean is versioned by MatchConfig.PROTOCOL_VERSION, which is part of the key.
 local STORE_VERSION = 1
@@ -28,7 +27,7 @@ end
 
 -- Roblox already keeps Studio apart from live servers. The name says so too.
 function BoardStorage.forExperience(): BoardCall.Storage?
-	if game.GameId ~= DEV_UNIVERSE_ID then
+	if not Places.find(game.GameId, game.PlaceId) then
 		return nil
 	end
 	return BoardStorage.hashMap(`RaidBoards_{if RunService:IsStudio() then "Studio" else "Dev"}_v{STORE_VERSION}`)

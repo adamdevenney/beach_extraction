@@ -2,6 +2,9 @@
 -- Types.luau: shared type definitions for the raid lifecycle, items and results.
 -- Types only, no runtime logic. Required by both server and client.
 
+-- What one server does. Combined: yacht and island together. Lobby: the yacht. Raid: one raid on one destination.
+export type ServerRole = "Combined" | "Lobby" | "Raid"
+
 export type OccupationId = "Lifeguard" | "Bellhop" | "Groundskeeper"
 
 export type ItemCategory = "Souvenir" | "Valuable" | "Contraband" | "Supply" | "Equipment"

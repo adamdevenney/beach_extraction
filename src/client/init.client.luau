@@ -14,25 +14,23 @@ local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Items = require(Shared:WaitForChild("Configs"):WaitForChild("Items"))
 local RaidConfig = require(Shared:WaitForChild("Configs"):WaitForChild("RaidConfig"))
+local RoleInfo = require(Shared:WaitForChild("RoleInfo"))
 local Destination = require(Shared:WaitForChild("Configs"):WaitForChild("Destination"))
 
 local Controllers = script:WaitForChild("Controllers")
 local HudView = require(Controllers:WaitForChild("HudView"))
-local LootView = require(Controllers:WaitForChild("LootView"))
 local CameraView = require(Controllers:WaitForChild("CameraView"))
 local BagView = require(Controllers:WaitForChild("BagView"))
-local BoardButton = require(Controllers:WaitForChild("BoardButton"))
-local ExtractView = require(Controllers:WaitForChild("ExtractView"))
-local PromptReach = require(Controllers:WaitForChild("PromptReach"))
+local RaidView = require(Controllers:WaitForChild("RaidView"))
 local ResultsView = require(Controllers:WaitForChild("ResultsView"))
 local StashView = require(Controllers:WaitForChild("StashView"))
 local Messages = require(Controllers:WaitForChild("Messages"))
-local RaidClock = require(Controllers:WaitForChild("RaidClock"))
 
 local player = Players.LocalPlayer
 local BOAT = HudView.BOAT
 local RETRY_AFTER = 2.5
 local key = HudView.key
+local role = RoleInfo.current() -- only decides which screens exist. The server decides what is allowed
 
 local hud = HudView.build(player:WaitForChild("PlayerGui"))
 local toast, lobby, deployButton = hud.toast, hud.lobby, hud.deployButton
@@ -93,12 +91,26 @@ local function insure(uid: string?)
 end
 
 local bag = BagView.build(hud, insure)
-local showClock = RaidClock.build(hud.gui)
-local extracts = ExtractView.build(hud.gui, showToast)
-local showBoard = BoardButton.build(extractButton, extracts)
-local stash = StashView.build(hud, function()
-	send(Remotes.OpenStash, "OpenStash")
-end)
+local raidView = if role == "Lobby"
+	then RaidView.none(hud)
+	else RaidView.build(hud, showToast, {
+		open = function(containerId)
+			if state then
+				cue("ClaspClick") -- on hand contact, before the server answers
+				send(Remotes.OpenContainer, "OpenContainer", containerId, state.raidId)
+			end
+		end,
+		call = function(extractId)
+			if state then
+				send(Remotes.CallExtract, "CallExtract", extractId, state.raidId)
+			end
+		end,
+	})
+local stash = if role == "Raid"
+	then nil
+	else StashView.build(hud, function()
+		send(Remotes.OpenStash, "OpenStash")
+	end)
 
 local PROFILE_LABELS: { [Types.ProfileStatus]: string } = {
 	Loading = "LOADING YOUR STASH…",
@@ -111,11 +123,11 @@ local function render()
 	local s = state
 	local phase = if s then s.phase else nil
 	local inRaid = phase == "Looting" or phase == "Boarding"
-	lobby.Visible = phase == "Yacht" or phase == "Deploying"
+	lobby.Visible = role ~= "Raid" and (phase == "Yacht" or phase == "Deploying")
 	toast.Position = if lobby.Visible then UDim2.new(0.25, 0, 0.14, 24) else UDim2.new(0.25, 0, 0, 56)
 	local profileLabel = if s then PROFILE_LABELS[s.profile] else PROFILE_LABELS.Loading
 	local block = if s then s.deployBlock else nil
-	local idleLabel = if block then "RAID IN PROGRESS" else `{key("Enter", "Y")}DEPLOY`
+	local idleLabel = if block then Messages.BLOCK_LABELS[block] or "RAID IN PROGRESS" else `{key("Enter", "Y")}DEPLOY`
 	deployButton.Text = if phase == "Deploying" then "DEPLOYING…" else profileLabel or idleLabel
 	local saveText = if s and s.profile == "Invalid"
 		then "Your saved items couldn't be read. Nothing was changed."
@@ -128,11 +140,11 @@ local function render()
 	if phase == "Settling" then
 		resultTitle.Text, resultBody.Text = "Raid over", ResultsView.SAVING
 	end
-	stash.update(s)
-	PromptReach.update(inRaid)
+	if stash then
+		stash.update(s)
+	end
 	GuiService.TouchControlsEnabled = inRaid
-	showClock(if inRaid and s and s.cycle then s.cycle.endsAt else nil)
-	LootView.showStarter(inRaid and s ~= nil and s.starterAvailable)
+	raidView.update(if inRaid then s else nil)
 	local inventory = if inRaid and s then s.inventory else nil
 	bagButton.Visible = inventory ~= nil
 	insureButton.Visible = false
@@ -144,8 +156,6 @@ local function render()
 	else
 		bag.panel.Visible = false
 	end
-	extracts.update(if inRaid then s else nil)
-	showBoard(if inRaid then s else nil)
 end
 
 local function updateCamera()
@@ -163,7 +173,7 @@ local function updateCamera()
 end
 
 local function deploy()
-	if state and state.phase == "Yacht" and (state.profile == "Ready" or state.profile == "Failed") then
+	if role ~= "Raid" and state and state.phase == "Yacht" and (state.profile == "Ready" or state.profile == "Failed") then
 		send(Remotes.Deploy, "Deploy")
 	end
 end
@@ -179,7 +189,7 @@ local function toggleBag()
 end
 
 local function extract()
-	local id = extracts.zone()
+	local id = raidView.zone()
 	if state and state.phase == "Looting" and id then
 		send(Remotes.StartExtract, "StartExtract", id, state.raidId)
 	end
@@ -248,11 +258,17 @@ local function leaveMenu()
 	returnToYacht()
 end
 
+local function toggleStash()
+	if stash then
+		stash.toggle()
+	end
+end
+
 local KEYS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.F] = insureBest,
 	[Enum.KeyCode.B] = toggleBag,
-	[Enum.KeyCode.I] = stash.toggle,
-	[Enum.KeyCode.ButtonX] = stash.toggle,
+	[Enum.KeyCode.I] = toggleStash,
+	[Enum.KeyCode.ButtonX] = toggleStash,
 	[Enum.KeyCode.G] = extract,
 	[Enum.KeyCode.Return] = leaveMenu,
 	[Enum.KeyCode.ButtonY] = function()
@@ -269,19 +285,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		if uid then
 			insure(uid)
 		end
-	end
-end)
-
-ExtractView.onRadio(function(extractId: string)
-	if state then
-		send(Remotes.CallExtract, "CallExtract", extractId, state.raidId)
-	end
-end)
-
-LootView.start(function(containerId: string)
-	if state then
-		cue("ClaspClick") -- on hand contact, before the server answers
-		send(Remotes.OpenContainer, "OpenContainer", containerId, state.raidId)
 	end
 end)
 

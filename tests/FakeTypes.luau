@@ -39,10 +39,21 @@ export type Player = {
 export type Spot = SpawnTypes.Spot & { clear: boolean, cover: number? }
 export type Container = LootTypes.Container & { opened: boolean }
 
+-- What a role connected to its server, and what it did to players.
+export type Host = {
+	handled: { [string]: (Player, unknown, unknown) -> (boolean, string?) },
+	dismissed: { [Player]: string },
+	handlers: { join: (Player) -> (), leave: (Player) -> (), close: (Enum.CloseReason) -> () }?,
+	role: Types.ServerRole?,
+	refused: string?,
+}
+
 type Action = (Player) -> (boolean, string?)
 type Request = (Player, unknown, unknown) -> (boolean, string?)
 
 export type Server = {
+	modules: any, -- the cloned services, for a test that needs one not listed here
+	host: Host,
 	profiles: {
 		get: (Player) -> Profile.Profile?,
 		status: (Player) -> Types.ProfileStatus,

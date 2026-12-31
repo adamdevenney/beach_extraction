@@ -7,13 +7,11 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Types = require(Shared.Types)
 local FakeStore = require(script.Parent.FakeStore)
 local FakeTypes = require(script.Parent.FakeTypes)
-local ExtractionPlan = require(Services.ExtractionPlan)
+local FakeWorld = require(script.Parent.FakeWorld)
 
 export type Player = FakeTypes.Player
 export type Server = FakeTypes.Server
 type Signal = FakeTypes.Signal
-type Spot = FakeTypes.Spot
-type Container = FakeTypes.Container
 
 local FakeServer = {}
 
@@ -48,7 +46,8 @@ function FakeServer.player(key: string): Player
 	return player
 end
 
-function FakeServer.new(store: FakeStore.Store): Server
+-- `idle` leaves the raid cycle to the test, which then starts the server in some role.
+function FakeServer.new(store: FakeStore.Store, idle: boolean?): Server
 	local modules: any = Services:Clone()
 	local Clock = require(modules.Clock) :: any
 	Clock.utc, Clock.time, Clock.wait, Clock.delay = store.now, store.now, store.wait, store.delay
@@ -87,78 +86,7 @@ function FakeServer.new(store: FakeStore.Store): Server
 		return humanoid(player)
 	end
 	CharacterService.remove = function() end
-	local WorldQuery = require(modules.WorldQuery) :: any
-	-- Pier 3 is at the origin and the other extractions far away. player.zone says which one the player stands in.
-	local places: { [string]: Vector3 } =
-		{ Rooftop = Vector3.new(0, 0, 50000), Cove = Vector3.new(0, 0, 60000), ServiceDock = Vector3.new(0, 0, 70000) }
-	WorldQuery.position = function(_, name: string, child: string?)
-		return (places[name] or Vector3.zero) + (if child == "Radio" then Vector3.new(0, 0, 30) else Vector3.zero)
-	end
-	WorldQuery.humanoid = humanoid
-	WorldQuery.root = function(player)
-		return if player.characterGone then nil else player
-	end
-	WorldQuery.isNear = function(root)
-		return root ~= nil and root.atPier
-	end
-	WorldQuery.isInZone = function(root: Player?, center: Vector3)
-		return root ~= nil and root.atPier and center == (root.zone and places[root.zone] or Vector3.zero)
-	end
-	WorldQuery.isAliveNear = function(player: Player, target: Vector3, radius: number)
-		local near = if target == Vector3.zero then player.atPier else (player.Position - target).Magnitude <= radius
-		return player.alive and near and not player.characterGone
-	end
-
-	WorldQuery.part = function()
-		return nil
-	end
-	WorldQuery.canReach = function(player)
-		return not player.walledOff
-	end
-
-	-- A line of arrival points far apart, and one container of each kind of place. Tests may replace either list.
-	local spots: { Spot } = {}
-	for i = 1, 16 do
-		table.insert(spots, { id = `Spot{i}`, area = "Test", cframe = CFrame.new(200 + i * 100, 0, 0), clear = true })
-	end
-	local containers: { Container } = {}
-	for i, location in { "Beach", "BeachClub", "Reception", "Hotel", "Maintenance", "Marina", "Shops", "Villas", "Gardens", "Tunnels" } do
-		table.insert(containers, { id = location, location = location, position = Vector3.new(0, 0, i * 100), opened = false })
-	end
-	local SpawnWorld = require(modules.SpawnWorld) :: any
-	SpawnWorld.spots = function()
-		return spots
-	end
-	SpawnWorld.isClear = function(spot)
-		return spot.clear
-	end
-	SpawnWorld.cover = function(spot)
-		return spot.cover or 0
-	end
-	SpawnWorld.canSee = function()
-		return false
-	end
-	local LootWorld = require(modules.LootWorld) :: any
-	LootWorld.containers = function()
-		return containers
-	end
-	LootWorld.starter = function()
-		return { id = "Starter", position = Vector3.new(0, 0, -100) }
-	end
-	LootWorld.setOpened = function(container, opened)
-		container.opened = opened
-	end
-
-	local shown: { [string]: string } = {}
-	local ExtractionWorld = require(modules.ExtractionWorld) :: any
-	ExtractionWorld.show = function(marker, status)
-		shown[marker] = status
-	end
-	local overrides: ExtractionPlan.Overrides = {}
-	local StudioOverrides = require(modules.StudioOverrides) :: any
-	StudioOverrides.extraction = function()
-		return overrides
-	end
+	local world = FakeWorld.install(modules, humanoid)
 
 	local RaidStates = require(modules.RaidStates) :: any
 	local results: { Types.RaidSummary } = {}
@@ -181,10 +109,35 @@ function FakeServer.new(store: FakeStore.Store): Server
 		return store.deps.storage, player.key
 	end)
 
+	local ServerHost = require(modules.ServerHost) :: any
+	local host: FakeTypes.Host = { handled = {}, dismissed = {}, handlers = nil, role = nil, refused = nil }
+	ServerHost.serve = function(handlers)
+		assert(not host.handlers, "a second role connected to this server")
+		host.handlers = handlers
+	end
+	ServerHost.handle = function(_, action: string, _, handler)
+		assert(not host.handled[action], `{action} was connected twice`)
+		host.handled[action] = handler
+	end
+	ServerHost.dismiss = function(player: Player, message: string)
+		host.dismissed[player] = message
+	end
+	ServerHost.refuse = function(message: string)
+		host.refused = message
+	end
+	ServerHost.publish = function(role)
+		host.role = role
+	end
+
 	local Inventory = require(modules.Inventory) :: any
 	local RaidExit = require(modules.RaidExit) :: any
 	local RaidService = require(modules.RaidService) :: any
+	if not idle then
+		(require(modules.RaidCycle) :: any).startRepeating()
+	end
 	local server = {
+		modules = modules,
+		host = host,
 		loads = 0,
 		profiles = ProfileService,
 		raids = RaidService,
@@ -193,14 +146,14 @@ function FakeServer.new(store: FakeStore.Store): Server
 		characters = CharacterService,
 		stream = realStream,
 		spawns = require(modules.SpawnService) :: any,
-		spawnWorld = SpawnWorld,
-		query = WorldQuery,
+		spawnWorld = world.spawnWorld,
+		query = world.query,
 		extraction = require(modules.ExtractionService) :: any,
-		overrides = overrides, -- set before the first deployment of a raid: alternatives, opensAfter
-		shown = shown, -- marker -> status in the map
-		places = places,
-		spots = spots,
-		containers = containers,
+		overrides = world.overrides, -- set before the first deployment of a raid: alternatives, opensAfter
+		shown = world.shown, -- marker -> status in the map
+		places = world.places,
+		spots = world.spots,
+		containers = world.containers,
 		events = events, -- every timeline event sent to a client
 		loot = require(modules.LootService) :: any,
 		guard = require(modules.RequestGuard) :: any,
@@ -244,7 +197,7 @@ function FakeServer.new(store: FakeStore.Store): Server
 	-- Walks to a container and opens it.
 	function server.open(player: Player, id: string, raidId: string?): (boolean, string?)
 		player.Position = Vector3.new(0, 0, -100)
-		for _, container in containers do
+		for _, container in world.containers do
 			if container.id == id then
 				player.Position = container.position
 			end

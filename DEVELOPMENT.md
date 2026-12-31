@@ -46,6 +46,17 @@ require(game:GetService("ServerStorage").Tests).run()
 
 Stop the playtest and set the attribute back to `nil`. See `ARCHITECTURE.md`, Tests.
 
+### Trying another server role
+
+With `TestProfileId` set, also set `TestServerRole` to `Lobby` or `Raid` before pressing Play:
+
+```lua
+game:GetService("ServerStorage"):SetAttribute("TestServerRole", "Lobby")
+```
+
+`Lobby` shows the yacht with deployment unavailable. `Raid` removes you at once, because nothing can prove a reservation
+yet. Set both attributes back to `nil` afterwards.
+
 ### Real memory store check
 
 `tests/BoardLive.luau` runs `BoardStore` against Roblox's memory store. `Tests.run` never calls it. In the development place,
@@ -69,6 +80,26 @@ require(game:GetService("ServerStorage").Tests.MatchLive).run()
 
 It takes about 15 seconds and about 80 request units, uses a new map of its own and removes its key. Four lines must begin
 with `PASS`. It reads no profiles. Like `BoardLive`, it cannot run through Studio MCP without the write permission.
+
+## Projects and places
+
+| Project | Place | Port |
+|---|---|---|
+| `default.project.json` | Combined development place, with the tests | Rojo's default |
+| `lobby.project.json` | Future yacht place | 34873 |
+| `resort.project.json` | Future resort place | 34874 |
+
+All three share `src`. The `build` check builds each one and fails if the lobby or resort project maps anything other than
+the shared source, or names the Combined place. Their `servePlaceIds` are empty until the places exist. Never connect them
+to the Combined place. None of them contains the map, so a built file is not a playable place.
+
+To set up the places, by hand and only when Milestone 4.4.6 needs them:
+
+1. In the development experience, add a yacht place and a resort place. Leave the start place as it is.
+2. Copy the hand-built objects each one needs: `Landmarks.Yacht` for the yacht, the whole map for the resort.
+3. Give the resort place 12 players per server or more, and turn off direct access if possible. The server refuses direct joins either way.
+4. Add both place ids to `src/server/Services/Places.luau` with their role and destination, and to `servePlaceIds` in the matching project.
+5. Serve the matching project to each place, then run the checks and the Studio tests.
 
 ## Update tools
 

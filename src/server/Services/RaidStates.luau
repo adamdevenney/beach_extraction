@@ -1,6 +1,6 @@
 --!strict
 -- RaidStates.luau: the current lifecycle state of each player, and the messages that show it to them.
--- Holds no rules. RaidService decides every change.
+-- Holds no rules and loads no raid service, so a lobby can use it. RaidService or LobbyService decides every change.
 
 local HttpService = game:GetService("HttpService")
 
@@ -8,13 +8,18 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Occupations = require(Shared:WaitForChild("Configs"):WaitForChild("Occupations"))
-local ExtractionService = require(script.Parent.ExtractionService)
 local ProfileService = require(script.Parent.ProfileService)
-local RaidCycle = require(script.Parent.RaidCycle)
 
 local RaidStates = {}
 
 RaidStates.byPlayer = {} :: { [Player]: Types.PlayerRaidState }
+
+local fillView: (Player, Types.PlayerRaidState) -> () = function(_player, _state) end
+
+-- Set by the service that runs this server. Fills in what the server as a whole knows, just before each message.
+function RaidStates.useView(fill: (Player, Types.PlayerRaidState) -> ())
+	fillView = fill
+end
 
 function RaidStates.new(phase: Types.RaidPhase): Types.PlayerRaidState
 	return {
@@ -45,9 +50,7 @@ function RaidStates.push(player: Player, result: Types.ActionResult?)
 	local state = RaidStates.byPlayer[player]
 	if state and player.Parent then
 		state.profile = ProfileService.status(player)
-		state.cycle = RaidCycle.snapshot()
-		state.extracts = if RaidStates.isInPlay(state) then ExtractionService.views(state.cycleId) else nil
-		state.deployBlock = if state.phase == "Yacht" then RaidCycle.blockReason(player.UserId) else nil
+		fillView(player, state)
 		RaidStates.send(Remotes.RaidStateUpdated, player, state, result)
 	end
 end

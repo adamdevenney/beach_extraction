@@ -14,7 +14,7 @@ local Inventory = require(script.Parent.Inventory)
 local LootWorld = require(script.Parent.LootWorld)
 local ProfileService = require(script.Parent.ProfileService)
 local RaidCycle = require(script.Parent.RaidCycle)
-local RequestGuard = require(script.Parent.RequestGuard)
+local ServerHost = require(script.Parent.ServerHost)
 local WorldQuery = require(script.Parent.WorldQuery)
 
 export type Deps = {
@@ -145,24 +145,19 @@ end
 
 function LootService.start(deps: Deps)
 	pushState = deps.push
-	Remotes.OpenContainer.OnServerEvent:Connect(function(player: Player, requestId: unknown, containerId: unknown, raidId: unknown)
-		RequestGuard.run(player, requestId, "OpenContainer", deps.push, function()
-			local state = deps.getState(player)
-			if not state then
-				return false, "NoRaid"
-			end
-			return LootService.openContainer(player, state, containerId, raidId)
-		end)
+	ServerHost.handle(Remotes.OpenContainer, "OpenContainer", deps.push, function(player, containerId, raidId)
+		local state = deps.getState(player)
+		if not state then
+			return false, "NoRaid"
+		end
+		return LootService.openContainer(player, state, containerId, raidId)
 	end)
-
-	Remotes.InsureItem.OnServerEvent:Connect(function(player: Player, requestId: unknown, itemUid: unknown)
-		RequestGuard.run(player, requestId, "InsureItem", deps.push, function()
-			local state = deps.getState(player)
-			if not state then
-				return false, "NoRaid"
-			end
-			return LootService.insureItem(player, state, itemUid)
-		end)
+	ServerHost.handle(Remotes.InsureItem, "InsureItem", deps.push, function(player, itemUid)
+		local state = deps.getState(player)
+		if not state then
+			return false, "NoRaid"
+		end
+		return LootService.insureItem(player, state, itemUid)
 	end)
 end
 

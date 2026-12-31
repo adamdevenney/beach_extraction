@@ -2,13 +2,15 @@
 
 GDD.md governs design and CLAUDE.md governs working rules. This file describes what is implemented.
 
-## Layout (Rojo, `default.project.json`)
+## Layout (Rojo)
+
+`default.project.json` is the Combined development place. `lobby.project.json` and `resort.project.json` map the same source, without the tests, for the future places. See Server roles.
 
 | Source | Studio location | Contents |
 |---|---|---|
-| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Reach`, `Configs/MarkerConfig`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/MatchConfig`, `Configs/SpawnConfig` |
+| `src/shared` | `ReplicatedStorage.Shared` | `Types`, `Remotes`, `Reach`, `RoleInfo`, `Configs/MarkerConfig`, `Configs/Items`, `Configs/Occupations`, `Configs/LootTable`, `Configs/RaidConfig`, `Configs/MatchConfig`, `Configs/SpawnConfig` |
 | `src/server` | `ServerScriptService.Server` (Script) | `init.server.luau`, `Services/*` |
-| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView`, `Controllers/ExtractView`, `Controllers/BoardButton`, `Controllers/ResultsView`, `Controllers/ExitMarker`, `Controllers/PromptReach`, `Controllers/StashView` |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` (LocalScript) | `init.client.luau`, `Controllers/HudView`, `Controllers/RaidView`, `Controllers/BagView`, `Controllers/CameraView`, `Controllers/RaidClock`, `Controllers/Messages`, `Controllers/LootView`, `Controllers/ExtractView`, `Controllers/BoardButton`, `Controllers/ResultsView`, `Controllers/ExitMarker`, `Controllers/PromptReach`, `Controllers/StashView` |
 | `tests` | `ServerStorage.Tests` | Test runner and `*.spec` modules. Never replicated to players |
 
 The client is nested under `Client`. A folder containing `init.client.luau` becomes a LocalScript, and `StarterPlayerScripts` itself can't be turned into one.
@@ -20,9 +22,26 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - The client owns input and feedback. The server owns hits, ownership, loot, extraction, unlocks and purchases.
 - Occupation stats, loot odds, the recovery loadout and the insured slot are the same for every player. They are never sold.
 
+## Server roles
+
+`init.server.luau` calls `Bootstrap`, which asks `ServerRole` what this server is and starts only what that role needs. Role modules are required at that moment, never earlier.
+
+| Role | Starts | Never does |
+|---|---|---|
+| `Combined` | Repeating `RaidCycle`, `RaidService`: yacht and island in one place, as before | Uses the board or a transfer |
+| `Lobby` | `LobbyService`: profile, stash and release. Deploy answers `DeployUnavailable` | Loads a raid module, runs a raid cycle or needs island geometry |
+| `Raid` | `RaidServer`: one raid, see Dedicated raid | Loads a profile the way a lobby does, or runs a second raid |
+
+- **Which role.** `Places.luau` lists each place under its universe, with its role and destination. Profile and board storage read the same list, so a place that is not listed has no persistence either. An unknown universe, unknown place, missing role or missing destination starts nothing: players are told and removed. Clients never choose. `RoleInfo` tells them the role for display only.
+- **Local files** (universe 0) are Combined, in Studio only.
+- **Playtests.** In Studio, `TestServerRole` and `TestDestination` on `ServerStorage` replace the role and destination of a listed place. Live servers ignore them.
+- **Startup.** `ServerHost` is the only module that connects `PlayerAdded`, `PlayerRemoving`, `BindToClose` and the remotes, once each. `WorldCheck` looks once for the objects a role needs and names what is missing. A Raid server then refuses to start. The others warn and carry on.
+
 ## Server services
 
-- **RaidService**: per-player state machine and requests.
+- **Bootstrap**, **ServerRole**, **Places**, **ServerHost**, **WorldCheck**, **LobbyService**: see Server roles.
+- **RaidServer**, **RaidLifecycle**, **RaidArrivals**, **RaidReporter**, **RaidGateway**: see Dedicated raid.
+- **RaidService**: per-player state machine and requests on a Combined server.
 - **RaidDeploy**: one deployment, from saving the reservation to standing in the raid, and how it fails.
 - **RaidCycle**: the raid shared by the server: clock, admission, capacity and timeline events.
 - **RaidExit**: every way a raid ends. Picks the outcome, never the item result, and waits for the save.
@@ -42,10 +61,10 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving. Each player has a budget of 12 requests, refilled at 4 a second. Anything beyond it is dropped without an answer.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
-- **RaidBoard**, **BoardStore**, **Matchmaker** and the modules around them: see Matchmaking rules. Not used yet.
+- **RaidBoard**, **BoardStore**, **Matchmaker** and the modules around them: see Matchmaking rules. No live caller yet.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
-The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
+The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/RaidView` (builds the raid views, or none in a lobby), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
 
 ## Raid flow (per player)
 
@@ -101,6 +120,8 @@ The numbers are provisional balance settings in `Destinations/Resort`.
 
 ## Shared raid
 
+This describes a Combined server. Dedicated raid lists what differs on a raid server.
+
 Each server runs one raid at a time. `RaidCycle` owns it and knows players only by `UserId`. Its id (`cycleId`) is separate from each player's `raidId`, which is what settles and is saved. Timings, capacity and events are in `Configs/RaidConfig`.
 
 | Time left | Event | Effect |
@@ -119,7 +140,28 @@ Each server runs one raid at a time. `RaidCycle` owns it and knows players only 
 - **Order at the deadline.** Boarding must be able to finish by the deadline, otherwise it is refused as `TooLate`. Boarding that finished in time wins over a later death, disconnect, removed character or expiry, even if its timer runs late. The player must have been alive at that moment and in the zone. If the server was too busy to look within 0.5s of it, the last check before it decides. Otherwise a death that happened first stays a death, and everyone else gets `MissedExtraction`.
 - **Clients.** The raid is part of `RaidStateUpdated`, so new arrivals get the current deadline. The countdown runs locally. `RaidEvent` is sent once per event to players in play. Yacht players are told only when admission changes.
 
-Matchmaking will replace the choice of raid in `RaidService.deploy`. For now a blocked player is told to wait.
+On a Combined server a blocked player is told to wait.
+
+## Dedicated raid
+
+A Raid server runs one raid, whose `cycleId` is the board's raid id, and then retires. Each player keeps a separate `raidId`. `RaidLifecycle` holds the pure rules, and `RaidServer` checks them every second and after every change.
+
+| Phase | Until |
+|---|---|
+| `AwaitingInitialization` | The board confirms that this server runs the raid. Gives up after 45s |
+| `AwaitingArrivals` | The first player's entry is saved. Ends when no reservation can be left |
+| `Active` | 90s after the start |
+| `AdmissionClosed` | 480s after the start, or when nobody is inside and nobody is expected. Only reservations still get in |
+| `Finishing` | The board entry is closed, results are saved and players have left. Results show for up to 60s. The phase never lasts more than 300s |
+| `Retired` | For good. Remaining players are removed and later answers are ignored |
+
+- **Proof.** `RaidGateway.claim` must supply the raid id, destination, job id and proof that this job owns the raid. Anything missing or wrong retires the server, and nobody is admitted. There is no gateway yet, so today every Raid server retires at once with `NoGateway` and turns everyone away without touching a profile.
+- **Clock.** The start is fixed just before the first player's entry is saved and committed once that is confirmed, so the profile, the board and the raid agree. It is kept in both clocks: whole `os.time` seconds for records, server time for play.
+- **Arrivals.** Identify, verify with the board, hold a place, accept the profile, prepare a spawn, save the entry, then give control. A player has 30s. On timeout, leaving or shutdown the place is free at once, and an accepted profile is given back when the step under way returns.
+- **Late reservations.** The board offers the raid for 75s and a seat lasts 45s from its ticket. A seat issued at second 74 is good at 94 and refused from 119.
+- **Capacity.** At most 12 deploying or in play, counted by the raid server itself. Finished players use no place, so results or spectating can be added without changing the count. Nobody enters the same raid twice.
+- **Reports.** Each has a new number and carries the whole state. One is sent after every change and every 15s. If the board cannot be read, the transfer's `arriveBy` decides, except for seats known to be revoked.
+- **Waiting while empty.** A started raid stays until the board says nobody is coming, or 125s after the start. If nobody has entered for 75s, heartbeats stop, so the lease lapses and no lobby sends anyone else. That raid then ends within about 3 minutes.
 
 ## Matchmaking rules
 
@@ -348,7 +390,7 @@ One board per pool is enough until live figures say otherwise. Recommended desig
 
 Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of requests, a board above 17 KB, more than 5% of updates retried because of conflicts, or a p95 allocation above 1s. Updates to one key run one after another, so conflicts may come before storage: at 5 updates a second and 100ms each, the key is busy half the time.
 
-### Contract for Milestone 4.4.5
+### Contract for Milestone 4.4.6
 
 **Tickets and retries**
 
@@ -380,19 +422,15 @@ Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of request
 - Call `leave` from `PlayerRemoving` and `close` from `BindToClose`, at the same time as the profiles are released.
 - Members are accepted one by one. If one arrives and another does not, the first plays on alone. The other returns to the yacht and may be sent to the same raid later, because they never entered it.
 
-**Raid server**
-- Prove from its own reserved server id that it runs this raid. Being first to report is not proof for `cycleOwner`.
-- Report once before admitting anyone, because `verify` answers only the server that owns the raid.
-- Fix the raid's start before the first player enters and pass it to `ProfileTransfer.enter`. If the raid then starts later than that, enter again with the later time.
-- Admit a player only with an `Admissible` answer, a free place, and no earlier visit to this raid. If the board cannot be read, use the `arriveBy` in the accepted profile transfer.
-- Report each arrival at once, then every 15s. Number the reports, and repeat every settled seat until a report is confirmed. Handle `revoked`.
-- Keep reporting until `Retired` or `NoRaid`, which may be 120s after the start. Then admit nobody else. After `NotOwner`, admit nobody at all. Players inside keep playing either way.
-
-**RaidCycle**, unchanged so far, does four things that do not fit:
-- It ends the raid as soon as nobody is inside or deploying, and starts another. It must wait until no reservation is left, or a party's second member finds the raid gone.
-- It makes its own ids. The id must come from the board, and a server must never run a second raid.
-- It refuses everyone after 90s. It must let reservations in until `arriveBy`.
-- It counts places from its own members only. Reserved seats must count too.
+**Raid gateway**: implement `RaidGateway.Gateway` and pass it in `Bootstrap`
+- `claim`: `PrivateServerId` shows which raid this is, but it stays the same when Roblox starts another server for it, so it does not prove that this job owns the raid. `cycleOwner` needs its own durable proof. Refuse VIP servers (`PrivateServerOwnerId` is not 0). `JobId` is empty in Studio.
+- `identify`: read the transfer from the server's own records. Teleport data can be changed by the client. The board's `Admissible` answer has no party size, but reports need one, so the transfer must carry it.
+- `accept`: take over the transfer. `ProfileService` can only load as a lobby, which would cancel it, so a raid-side load has to be written.
+- `prepare`, `play`: the spawn and character steps of `RaidDeploy`, with the `RaidStates` entry and `RaidExit.watch`.
+- `enter`: `ProfileTransfer.enter` with the `startedAt` it is given. Return true only once it is saved.
+- `abandon`: may run after the player left during `play`, so settle only if `RaidExit` has not.
+- Also needed: `LobbyService` deploying through `Matchmaker`, the return to the yacht, and real places in `Places.luau`.
+- A second destination needs `Configs/Destination` to choose by place. It always returns the resort now.
 
 ## Arrival points
 
@@ -470,7 +508,7 @@ Native `DataStoreService:UpdateAsync`, no dependencies. ProfileStore was conside
 | `ProfileService` | Loads, autosaves and releases each player's profile |
 | `Departure` | Decides between disconnect and shutdown |
 
-**Stores.** Only the development universe (`DEV_UNIVERSE_ID` in `ProfileStorage`) is configured. Live development servers use `Profiles_Dev` and Studio uses `Profiles_Studio`, both keyed `User_<UserId>`. Any other published experience gets errors, so nobody can deploy there until a production store is chosen. A local file with no universe keeps profiles in memory and warns.
+**Stores.** Only the development place in `Places.luau` is configured. Live development servers use `Profiles_Dev` and Studio uses `Profiles_Studio`, both keyed `User_<UserId>`. Any other published place gets errors, so nobody can deploy there until a production store is chosen. A local file with no universe keeps profiles in memory and warns.
 
 **Record.** `{ data, revision, writer, claim, lock = { id, renewedAt }, transfer, admission, cancelled, played }`. The last four are optional: see Handoff. `claim` is missing from records saved before 4.4.2A, which load normally. `data` holds the version, currency, occupation, statistics, stash, loadout, the last 20 settled raid ids, and `raid = { raidId, committed, insured }` during a raid. Uninsured finds and loaned items are never saved while a raid is active.
 
@@ -553,7 +591,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. `BoardStore`, `BoardStoreFailure` and `BoardStoreLimits` specs run several servers on `tests/FakeMemory.luau`, a simulated hash map with latency, versions, expiry, lost answers and late writes. `BoardStoreFuzz` runs lobbies and raid servers on it with random faults and clocks a second apart, and checks that nothing the store called over ever returns. `Matchmaker`, `MatchCancel`, `MatchClose` and `MatchUncertain` specs run lobbies from `tests/MatchHelpers.luau` on that board. `MatchHistory` covers the saved history. `MatchJourney` takes one player through search, handoff, raid and return with failures at every step, and compares items and history. `MatchFuzz` runs whole populations through `tests/MatchSim.luau`. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. `BoardStore`, `BoardStoreFailure` and `BoardStoreLimits` specs run several servers on `tests/FakeMemory.luau`, a simulated hash map with latency, versions, expiry, lost answers and late writes. `BoardStoreFuzz` runs lobbies and raid servers on it with random faults and clocks a second apart, and checks that nothing the store called over ever returns. `Matchmaker`, `MatchCancel`, `MatchClose` and `MatchUncertain` specs run lobbies from `tests/MatchHelpers.luau` on that board. `MatchHistory` covers the saved history. `MatchJourney` takes one player through search, handoff, raid and return with failures at every step, and compares items and history. `MatchFuzz` runs whole populations through `tests/MatchSim.luau`. `ServerRole`, `Bootstrap` and `Lobby` specs cover roles and what each one starts. `RaidLifecycle` and `DedicatedCycle` cover the rules of a dedicated raid. `RaidServer`, `RaidServerFailure` and `RaidServerPlay` run a whole raid server through `tests/RaidHelpers.luau`, with reservations made by a real `BoardStore` on `FakeMemory` and a scripted gateway. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
@@ -589,7 +627,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - A production data store. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - Squad spawning. Loot amounts that scale with population.
-- Weather, disaster effects and teleporting. Matchmaking has rules, storage and a search but no live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
+- Weather, disaster effects and teleporting. Matchmaking has rules, storage and a search, and raid servers have a lifecycle, but nothing connects them in a live game. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.

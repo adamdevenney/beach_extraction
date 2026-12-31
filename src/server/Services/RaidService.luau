@@ -2,7 +2,6 @@
 -- RaidService.luau: each player's lifecycle: Yacht, Deploying, Looting, Boarding, Results and back to Yacht.
 -- Server-authoritative. RaidCycle owns the shared clock, RaidDeploy each deployment and RaidExit every way a raid ends.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -20,7 +19,7 @@ local RaidCycle = require(script.Parent.RaidCycle)
 local RaidDeploy = require(script.Parent.RaidDeploy)
 local RaidExit = require(script.Parent.RaidExit)
 local RaidStates = require(script.Parent.RaidStates)
-local RequestGuard = require(script.Parent.RequestGuard)
+local ServerHost = require(script.Parent.ServerHost)
 local StashService = require(script.Parent.StashService)
 local WorldQuery = require(script.Parent.WorldQuery)
 
@@ -30,6 +29,12 @@ local states = RaidStates.byPlayer
 local push = RaidStates.push
 
 local broadcastQueued = false
+
+RaidStates.useView(function(player, state)
+	state.cycle = RaidCycle.snapshot()
+	state.extracts = if RaidStates.isInPlay(state) then ExtractionService.views(state.cycleId) else nil
+	state.deployBlock = if state.phase == "Yacht" then RaidCycle.blockReason(player.UserId) else nil
+end)
 
 -- Tells everyone on the yacht whether they can deploy. Several changes in one step send one message.
 RaidCycle.on("AdmissionChanged", function()
@@ -177,8 +182,8 @@ function RaidService.join(player: Player)
 	end
 end
 
-function RaidService.start()
-	Players.CharacterAutoLoads = false
+-- What every server with an island needs, whoever decides how players get there.
+function RaidService.startWorld()
 	ExtractionService.start()
 	LootService.start({
 		getState = function(player: Player): Types.PlayerRaidState?
@@ -186,26 +191,17 @@ function RaidService.start()
 		end,
 		push = push,
 	})
+	ServerHost.handle(Remotes.StartExtract, "StartExtract", push, RaidService.startExtract)
+	ServerHost.handle(Remotes.CallExtract, "CallExtract", push, RaidService.callExtract)
+end
 
-	local function handle(remote: RemoteEvent, action: string, handler: (Player, unknown, unknown) -> (boolean, string?))
-		remote.OnServerEvent:Connect(function(player: Player, requestId: unknown, first: unknown, second: unknown)
-			RequestGuard.run(player, requestId, action, push, function()
-				return handler(player, first, second)
-			end)
-		end)
-	end
-	handle(Remotes.Deploy, "Deploy", RaidService.deploy)
-	handle(Remotes.StartExtract, "StartExtract", RaidService.startExtract)
-	handle(Remotes.CallExtract, "CallExtract", RaidService.callExtract)
-	handle(Remotes.ReturnToYacht, "ReturnToYacht", RaidService.returnToYacht)
-	handle(Remotes.OpenStash, "OpenStash", StashService.open)
-
-	Players.PlayerAdded:Connect(RaidService.join)
-	for _, player in Players:GetPlayers() do
-		task.spawn(RaidService.join, player)
-	end
-	Players.PlayerRemoving:Connect(RaidExit.leave)
-	game:BindToClose(RaidExit.close)
+-- The Combined role: yacht and island in one server, raid after raid.
+function RaidService.start()
+	RaidService.startWorld()
+	ServerHost.handle(Remotes.Deploy, "Deploy", push, RaidService.deploy)
+	ServerHost.handle(Remotes.ReturnToYacht, "ReturnToYacht", push, RaidService.returnToYacht)
+	ServerHost.handle(Remotes.OpenStash, "OpenStash", push, StashService.open)
+	ServerHost.serve({ join = RaidService.join, leave = RaidExit.leave, close = RaidExit.close })
 end
 
 return RaidService

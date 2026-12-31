@@ -1,15 +1,15 @@
 --!strict
 -- ProfileStorage.luau: chooses where profiles are saved. The only module that touches DataStoreService.
--- Only the development experience is configured. Any other experience gets errors, so it cannot be written by accident.
+-- Only the places in Places.luau are configured. Any other place gets errors, so it cannot write by accident.
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Places = require(script.Parent.Places)
 local ProfileSession = require(script.Parent.ProfileSession)
 
-local DEV_UNIVERSE_ID = 10792456490
 local DEV_STORE = "Profiles_Dev"
 local STUDIO_STORE = "Profiles_Studio" -- keeps playtests away from live development servers
 
@@ -47,7 +47,7 @@ local localStorage = ProfileStorage.memory()
 
 function ProfileStorage.forPlayer(player: Player): (ProfileSession.Storage, string)
 	local key = `User_{player.UserId}`
-	if game.GameId == DEV_UNIVERSE_ID then
+	if Places.find(game.GameId, game.PlaceId) then
 		if not RunService:IsStudio() then
 			return ProfileStorage.dataStore(DEV_STORE, { player.UserId }), key
 		end
@@ -63,7 +63,7 @@ function ProfileStorage.forPlayer(player: Player): (ProfileSession.Storage, stri
 	end
 	return {
 		update = function()
-			error("no profile store is configured for this experience")
+			error("no profile store is configured for this place")
 		end,
 	}, key
 end

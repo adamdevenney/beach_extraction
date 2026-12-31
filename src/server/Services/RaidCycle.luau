@@ -1,6 +1,7 @@
 --!strict
 -- RaidCycle.luau: the one raid shared by everyone on this server: its clock, admission and timeline events.
--- Knows players only by UserId. Items, characters and results belong to each player's own raidId, not to this id.
+-- Knows players only by UserId. Items and results belong to each player's own raidId. Repeating: a new raid follows each
+-- one. Dedicated: a single raid whose id comes from the matchmaking board, entered by reservation and never replaced.
 
 local HttpService = game:GetService("HttpService")
 
@@ -12,13 +13,19 @@ local Clock = require(script.Parent.Clock)
 -- Pending holds a place while deploying. Finished stays until the raid ends, so nobody enters the same raid twice.
 type Membership = "Pending" | "Active" | "Finished"
 
+-- The same moment on the clock clients can read, and on the one the matchmaking board and profile records use.
+export type Start = { synced: number, utc: number }
+
 type Cycle = {
 	id: string,
 	phase: Types.CyclePhase,
 	startedAt: number?,
+	startedUtc: number?,
 	endsAt: number?,
 	members: { [number]: Membership },
 	fired: { [string]: boolean },
+	ended: boolean, -- dedicated only: over for good
+	plan: { start: Start, users: { [number]: boolean } }?, -- dedicated only: who is entering with this start
 }
 
 type Handler = (cycleId: string) -> ()
@@ -29,18 +36,34 @@ local RaidCycle = {}
 
 local handlers: { [string]: { Handler } } = {}
 
-local function newCycle(): Cycle
+local function newCycle(id: string): Cycle
 	return {
-		id = HttpService:GenerateGUID(false),
+		id = id,
 		phase = "Waiting",
 		startedAt = nil,
+		startedUtc = nil,
 		endsAt = nil,
 		members = {},
 		fired = {},
+		ended = false,
+		plan = nil,
 	}
 end
 
-local current = newCycle()
+local NONE = newCycle("") -- until one of the two start functions runs, nobody can be admitted
+local current = NONE
+local dedicated = false
+
+function RaidCycle.startRepeating()
+	assert(current == NONE, "this server already has a raid cycle")
+	current = newCycle(HttpService:GenerateGUID(false))
+end
+
+function RaidCycle.startDedicated(cycleId: string)
+	assert(current == NONE, "this server already has a raid cycle")
+	assert(cycleId ~= "", "a dedicated raid needs the id from the board")
+	current, dedicated = newCycle(cycleId), true
+end
 
 -- Names are the event ids in RaidConfig, plus "AdmissionChanged" and "RaidEnded".
 function RaidCycle.on(name: string, handler: Handler)
@@ -69,10 +92,10 @@ end
 
 -- The next raid gets a new id, so anything still holding the old one is ignored.
 local function endIfEmpty(cycle: Cycle)
-	if cycle ~= current or not cycle.startedAt or occupied(cycle) > 0 then
-		return
+	if dedicated or cycle ~= current or not cycle.startedAt or occupied(cycle) > 0 then
+		return -- only RaidServer knows whether a dedicated raid still expects someone
 	end
-	current = newCycle()
+	current = newCycle(HttpService:GenerateGUID(false))
 	emit("RaidEnded", cycle)
 	emit("AdmissionChanged", current)
 end
@@ -81,7 +104,7 @@ end
 local function process(cycle: Cycle)
 	for _, event in RaidConfig.EVENTS do
 		local endsAt = cycle.endsAt
-		if cycle ~= current or not endsAt or endsAt - Clock.synced() > event.remaining then
+		if cycle ~= current or cycle.ended or not endsAt or endsAt - Clock.synced() > event.remaining then
 			return
 		elseif not cycle.fired[event.id] then
 			cycle.fired[event.id] = true
@@ -104,7 +127,7 @@ end
 
 local function tick(cycle: Cycle)
 	process(cycle)
-	if cycle ~= current or not cycle.endsAt then
+	if cycle ~= current or cycle.ended or not cycle.endsAt then
 		return
 	end
 	for _, event in RaidConfig.EVENTS do
@@ -118,7 +141,11 @@ end
 
 -- Why this player cannot deploy right now, or nil if they can.
 function RaidCycle.blockReason(userId: number): string?
-	if current.members[userId] then
+	if current == NONE then
+		return "NotReady"
+	elseif dedicated then
+		return "ReservationRequired"
+	elseif current.members[userId] then
 		return "AlreadyPlayed"
 	elseif current.startedAt and Clock.synced() >= current.startedAt + RaidConfig.ADMISSION_WINDOW then
 		return "RaidClosed"
@@ -140,17 +167,54 @@ function RaidCycle.admit(userId: number): (string?, string?)
 	return current.id, nil
 end
 
+-- Dedicated only, instead of `admit`. `arriveBy` is when the reservation ends, in UTC, however long ago admission closed.
+function RaidCycle.admitReserved(userId: number, arriveBy: number): (string?, string?)
+	process(current)
+	if not dedicated then
+		return nil, "NotReady"
+	elseif current.ended or current.phase == "Expired" then
+		return nil, "RaidClosed"
+	elseif current.members[userId] then
+		return nil, "AlreadyPlayed"
+	elseif Clock.utc() >= arriveBy then
+		return nil, "ReservationExpired"
+	elseif occupied(current) >= RaidConfig.MAX_PARTICIPANTS then
+		return nil, "RaidFull"
+	end
+	current.members[userId] = "Pending"
+	emit("AdmissionChanged", current)
+	return current.id, nil
+end
+
+-- Dedicated only. When the raid began, or will have begun once someone now entering is confirmed. The entry is saved with
+-- this time first, so everyone entering at once shares it. It is dropped if none of them gets in.
+function RaidCycle.planStart(userId: number, cycleId: string): Start?
+	if not dedicated or current.id ~= cycleId or current.ended or current.members[userId] ~= "Pending" then
+		return nil
+	elseif current.startedAt and current.startedUtc then
+		return { synced = current.startedAt, utc = current.startedUtc }
+	end
+	local plan = current.plan or { start = { synced = Clock.synced(), utc = Clock.utc() }, users = {} }
+	plan.users[userId] = true
+	current.plan = plan
+	return plan.start
+end
+
 -- Turns a held place into an active one. The first arrival starts the clock for everyone.
 function RaidCycle.enter(userId: number, cycleId: string): boolean
 	process(current)
 	local cycle = current
-	if cycle.id ~= cycleId or cycle.members[userId] ~= "Pending" then
+	local plan = cycle.plan
+	if cycle.id ~= cycleId or cycle.ended or cycle.members[userId] ~= "Pending" then
+		return false
+	elseif dedicated and not cycle.startedAt and not (plan and plan.users[userId]) then
 		return false
 	end
 	cycle.members[userId] = "Active"
 	if not cycle.startedAt and count(cycle, "Active") >= RaidConfig.MIN_PARTICIPANTS then
-		local startedAt = Clock.synced()
-		cycle.phase, cycle.startedAt, cycle.endsAt = "Open", startedAt, startedAt + RaidConfig.DURATION
+		local start = if plan then plan.start else { synced = Clock.synced(), utc = Clock.utc() }
+		cycle.phase, cycle.startedAt, cycle.endsAt = "Open", start.synced, start.synced + RaidConfig.DURATION
+		cycle.startedUtc, cycle.plan = start.utc, nil
 		Clock.defer(tick, cycle) -- after the caller has finished putting the player in play
 		emit("AdmissionChanged", cycle)
 	end
@@ -164,12 +228,35 @@ function RaidCycle.leave(userId: number, cycleId: string?)
 		return
 	end
 	current.members[userId] = if membership == "Active" then "Finished" else nil
+	if current.plan then
+		current.plan.users[userId] = nil
+		current.plan = if next(current.plan.users) then current.plan else nil
+	end
 	emit("AdmissionChanged", current)
 	endIfEmpty(current)
 end
 
 function RaidCycle.isActive(userId: number, cycleId: string): boolean
-	return current.id == cycleId and current.members[userId] == "Active"
+	return current.id == cycleId and not current.ended and current.members[userId] == "Active"
+end
+
+-- True while deploying or in play. Finished players keep no place.
+function RaidCycle.hasPlace(userId: number): boolean
+	return current.members[userId] == "Pending" or current.members[userId] == "Active"
+end
+
+function RaidCycle.startedUtc(): number?
+	return current.startedUtc
+end
+
+-- Dedicated only. Ends the raid for good: nobody can enter, no timer runs on and no other raid follows. Safe to repeat.
+function RaidCycle.retire(cycleId: string)
+	if not dedicated or current.id ~= cycleId or current.ended then
+		return
+	end
+	current.ended, current.phase = true, "Expired"
+	emit("RaidEnded", current)
+	emit("AdmissionChanged", current)
 end
 
 -- Nil when that raid has not started or is no longer the current one.

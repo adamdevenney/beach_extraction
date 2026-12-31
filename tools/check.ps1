@@ -109,6 +109,26 @@ function Test-Build([string]$Name, [hashtable]$Targets) {
 	return New-Result 0 "$($Targets.Count) project(s) built"
 }
 
+# The lobby and resort projects may only hold the same source as the default one: no copies, tests or map objects.
+function Test-PlaceProjects {
+	function Get-Mappings($Node, [string]$At) {
+		foreach ($property in $Node.PSObject.Properties) {
+			if ($property.Name -eq '$path') { "$At = $($property.Value)" }
+			elseif ($property.Name -eq '$className') { if ($At -ne '') { "$At is a $($property.Value)" } }
+			elseif ($property.Name.StartsWith('$')) { "$At sets $($property.Name)" }
+			else { Get-Mappings $property.Value "$At/$($property.Name)" }
+		}
+	}
+	$shared = @(Get-Mappings (Get-Content default.project.json -Raw | ConvertFrom-Json).tree '' | Where-Object { $_ -notmatch '= tests$' })
+	foreach ($project in 'lobby.project.json', 'resort.project.json') {
+		$content = Get-Content $project -Raw | ConvertFrom-Json
+		$found = @(Get-Mappings $content.tree '')
+		foreach ($difference in Compare-Object $shared $found) { "${project}: $($difference.SideIndicator) $($difference.InputObject)" }
+		if ($null -eq $content.servePlaceIds) { "${project}: servePlaceIds is missing, so it could be served into any place" }
+		elseif ($content.servePlaceIds -contains 89320956149269) { "${project}: must not be served into the Combined place" }
+	}
+}
+
 function Test-Analyze {
 	Write-Sourcemaps
 	$passes = @(
@@ -150,7 +170,11 @@ function Test-Format {
 $steps = [ordered]@{
 	tools     = { Test-Tools }
 	sourcemap = { Test-Sourcemap }
-	build     = { Test-Build 'build' @{ 'default.project.json' = 'runtime.rbxlx' } }
+	build     = {
+		$problems = @(Test-PlaceProjects)
+		if ($problems) { New-Result 1 "$($problems.Count) problem(s) in the place projects" $problems }
+		else { Test-Build 'build' @{ 'default.project.json' = 'runtime.rbxlx'; 'lobby.project.json' = 'lobby.rbxlx'; 'resort.project.json' = 'resort.rbxlx' } }
+	}
 	blockout  = { Test-Build 'blockout' @{ 'tools/blockout.project.json' = 'ResortBlockout.rbxm'; 'tools/blockout.serve.project.json' = 'blockout-serve.rbxlx' } }
 	analyze   = { Test-Analyze }
 	lint      = { Test-Lint }
