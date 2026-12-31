@@ -46,6 +46,19 @@ require(game:GetService("ServerStorage").Tests).run()
 
 Stop the playtest and set the attribute back to `nil`. See `ARCHITECTURE.md`, Tests.
 
+### Real memory store check
+
+`tests/BoardLive.luau` runs `BoardStore` against Roblox's memory store. `Tests.run` never calls it. In the development place,
+in the edit-mode command bar of a freshly opened Studio (edit mode caches old modules):
+
+```lua
+require(game:GetService("ServerStorage").Tests.BoardLive).run()
+```
+
+It takes about 15 seconds, uses a new map that nothing else reads, spends about 100 request units and removes its keys. Studio
+data is separate from live servers. All its rivals run in one server, so it says nothing about independent servers. Through
+Studio MCP it also needs the `memory-store.hash-map:write` permission, which is off by default.
+
 ## Update tools
 
 1. Change one version in `rokit.toml`, then `rokit install`.

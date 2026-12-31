@@ -42,7 +42,7 @@ The client is nested under `Client`. A folder containing `init.client.luau` beco
 - **RequestGuard**: per-player `requestId` cache. A resent request replays its result and never runs twice, even while the first is still saving. Each player has a budget of 12 requests, refilled at 4 a second. Anything beyond it is dropped without an answer.
 - **RaidStates**: the current lifecycle state of each player and the messages that show it.
 - **Profile**, **ProfileSchema**, **ProfileSession**, **ProfileStorage**, **ProfileService**, **Departure**: see Persistence.
-- **RaidBoard** and the modules around it: see Matchmaking rules. Not used yet.
+- **RaidBoard**, **BoardStore** and the modules around them: see Matchmaking rules. Not used yet.
 - **WorldQuery**: read-only lookups for characters and named landmarks.
 
 The client side has `init.client.luau`, which handles input, requests and feedback, plus `Controllers/HudView` (layout and palette), `Controllers/BagView` (carried items and insurance), `Controllers/RaidClock` (countdown), `Controllers/Messages` (player-facing text), `Controllers/LootView` (container prompts), `Controllers/ExtractView` (extraction list and radio), `Controllers/ExitMarker` (one world marker), `Controllers/PromptReach` (hides prompts behind walls), `Controllers/StashView` (yacht stash), `Controllers/BoardButton` (boarding and its progress), `Controllers/ResultsView` (results text) and `Controllers/CameraView` (temporary lobby shot and the handover to the gameplay camera).
@@ -123,7 +123,7 @@ Matchmaking will replace the choice of raid in `RaidService.deploy`. For now a b
 
 ## Matchmaking rules
 
-Built and tested in Milestones 4.4.3 and 4.4.3A, but nothing calls it: every raid still runs in the server the player joined. The modules are pure. They call no service, never yield, and take the time and every id from the caller. Each operation is the body of one MemoryStore `UpdateAsync`: it gets the stored value and returns the board to write, or nil to write nothing, plus an outcome.
+Built and tested in Milestones 4.4.3 and 4.4.3A. `BoardStore` runs them on a shared board, but nothing in the game calls it: every raid still runs in the server the player joined. The rule modules are pure. They call no service, never yield, and take the time and every id from the caller. Each operation is the body of one MemoryStore `UpdateAsync`: it gets the stored value and returns the board to write, or nil to write nothing, plus an outcome.
 
 | Module | Job |
 |---|---|
@@ -205,6 +205,38 @@ A player who entered a raid must never be given a new reservation for it. `RaidH
 
 `RaidBoardState.cost` counts what cannot change exactly, and what can still grow at its longest: server id, start time, revision and partly used parties. It is never less than the JSON size, now or after any later report or cancellation. Reservations stop at 24 KB of the 32 KB limit. Cancelling a ticket the board has never seen may go on to 28 KB, because otherwise a full board would refuse the one thing that makes an uncertain reservation safe. Reports and other cancellations only lower the cost and are never refused for size. MemoryStore's own accounting has not been measured.
 
+### Stored board
+
+Built in Milestone 4.4.4A and called by nothing yet.
+
+| Module | Job |
+|---|---|
+| `BoardStore` | One pool as a server uses it: `allocate`, `cancel`, `report`, `close`, `verify`, `expire`, `stop`. Holds no rules of its own |
+| `BoardCall` | One operation: tries, back-off, deadline, and what is certain at the end |
+| `BoardStorage` | The only module that touches `MemoryStoreService`. Nil outside the development experience |
+| `BoardMetrics` | Counts, delays and board size, in `BoardStore.metrics`. Fixed names only, nothing logged |
+
+**Where.** A `MemoryStoreHashMap` named `RaidBoards_Studio_v1` or `RaidBoards_Dev_v1`, one key per pool. A hash map was chosen over a sorted map because its `UpdateAsync` is equally atomic for one key, nothing needs sorting, and later shards would spread over partitions. An update costs at least 2 request units, `verify` costs 1.
+
+**Expiry.** 120s, renewed by every write. Nothing on a board is valid for more than 45s after the write that put it there, so only a board where everything ended at least 75s ago can disappear. An empty board is never removed early: a late write must find that the board has changed. An unsound board is refused as `Malformed`, never overwritten, and goes when it expires.
+
+**Results**
+
+| Result | Meaning |
+|---|---|
+| `Answered` | The board's own answer: success, `Expired`, `Spent`, any other refusal, or `Malformed`. `recovered` means an earlier try may have done the work, so a `Duplicate` can hide `revoked` seats |
+| `Unavailable` | Nothing was written, and nothing from this call can still arrive |
+| `Unknown` | It may have been written, or may still be |
+| `Fault` | A bug, or a value the service will not take. `uncertain` says whether an earlier try is in doubt |
+
+- **Certainty.** `UpdateAsync` promises that a run of the transform which lost to another write was discarded, but only once it returns. If it fails or runs out of time after a run offered a board, the write may exist or still be on its way. That is `Unknown`, whatever the error says. If no run offered one, it is `Unavailable`.
+- **Settling.** After `Unknown`, only an answer for which `BoardCall.settles` is true ends the doubt: any success, or `Spent`, `Expired`, `AlreadyReserved`, `NoRaid`, `NotOwner`. These need a changed board, which the service will not let the old write replace, or time that has ended it. `BoardFull` or a `NoTicket` from `verify` proves nothing.
+- **Tries.** At most 3, after 0.5s and 1s, each shortened at random by up to half. Only throttling, conflicts and passing failures are repeated, with the same request. The default limit is 3s including retries, the longest 15s.
+- **Late answers.** A service call cannot be cancelled. Once its time is up its answer is ignored, and its transform writes nothing if it runs again.
+- **Shutdown.** After `stop`, `allocate` starts nothing and offers no board. Everything else gets one try.
+
+Documented by Roblox: the atomic update, 32 KB a value, 128 characters a key, 1000 + 120 units a minute per player, 64 KB + 1.2 KB of memory per player, about 5,000 write units a minute on one key, and separate data for Studio. Assumed, until `tests/BoardLive.luau` has run: that a cancelled update does not renew the expiry, that `GetAsync` sees the latest write, and how the service handles real contention.
+
 ### Simulated capacity
 
 These figures come from `tests/BoardSim.luau`, not from Roblox services. The model assumes that writes are instant and never conflict; 60% solo, 25% duo and 15% trio parties; 6–18s of travel (3% take 25–55s); 40–420s in the raid and 5–40s on the yacht; 3% failed and 1% lost teleports; 2% lost answers; 5% lost reports; back-off from 2s to 15s; and 120s of patience. Each run is 900s with one seed. "At once" means everyone's first deployment falls within 5s, "staggered" within 300s.
@@ -235,7 +267,7 @@ These figures come from `tests/BoardSim.luau`, not from Roblox services. The mod
 The median delay was 0s in every run, and no run broke a rule. Between 0% and 2.7% of seats expired unused. Every refusal was `BoardFull`. Retrying every second instead of backing off turned 1,500 players at once into 40,647 updates in the busiest minute.
 
 - **Storage** holds about 250 players deploying at once, or about 1,200 deploying again steadily (4 seats a second). Three more seeds each agreed: none refused at 1,200, a few at 1,350.
-- **Conflicts** are not in the model. At an assumed 100ms per update one key can do 600 a minute, so plan for 500 concurrent players per board until live latency is measured.
+- **Conflicts** are not in the model, and they probably come before storage. Updates to one key take turns. Reads from Studio took about 150ms, and an update is a read and a write, so one key may manage only 200 to 400 a minute. The model peaks at 218 for 400 players, so treat a few hundred players per board as unproven until `BoardLive` and live servers have been measured.
 
 ### Sharding later
 
@@ -257,7 +289,8 @@ Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of request
 | What the lobby knows | Next step |
 |---|---|
 | `Reserved` | Travel. If `live` is false, cancel and use a new ticket |
-| Error or no answer | Uncertain. Repeat the same ticket with the same `issuedAt`, `newRaidId` and party |
+| `Unavailable` | Nothing is held, unless an earlier call for this ticket was `Unknown`. Try again later |
+| `Unknown`, or `Fault` with `uncertain` | Repeat the same ticket with the same `issuedAt`, `newRaidId` and party until `BoardCall.settles` |
 | Uncertain, and the lobby wants to stop or start again | Cancel the whole ticket until that is confirmed, or wait until 45s after `issuedAt` plus the clock allowance. Only then make a new ticket |
 | `BoardFull`, and no earlier try was uncertain | Nothing is held. Back off, then use a new ticket, so that the next reservation gets its full 45s |
 | `Spent`, `Expired` | Over. Use a new ticket |
@@ -265,13 +298,13 @@ Add a shard when any of these lasts 5 minutes: `BoardFull` above 0.5% of request
 | `Contradictory`, `BadRequest`, `RaidIdInUse` | A bug. Log it and stop |
 
 - A new attempt always gets a new ticket and a new `newRaidId`, both GUIDs made on the server.
-- Back off from 2s, doubling to 15s, with random jitter. Allow one unresolved ticket per party.
+- After `BoardFull`, back off from 2s, doubling to 15s, with random jitter. Allow one unresolved ticket per party.
+- `BoardStore` already repeats failed calls. Do not wrap it in another quick retry loop: pass it the time that is left, and repeat an `Unknown` ticket no faster than every 2s.
 
-**BoardStore**
-- Read the clock inside the transform, on every attempt. Use `os.time()`: every server compares these times, and whole seconds keep the board small.
-- Return nil when the operation does. Treat an error as uncertain.
-- Set the key to expire after about 180s. A board with a live raid is written more often, and a damaged board clears itself.
-- Log board size, `cost` with `BoardFull`, conflicts and latency. These are the sharding triggers.
+**BoardStore** (built, see Stored board)
+- Make one per server and pool with `BoardStore.new(BoardStorage.deps(storage), ...)`. Use `Clock.utc` for `issuedAt` and `sentAt`.
+- Call `stop` from `BindToClose`, then cancel what is still held.
+- Read `metrics` for board size, `BoardFull`, conflicts and delays. These are the sharding triggers.
 
 **Matchmaker**
 - Build the pool from server-side values. Run the search of about 3s.
@@ -449,7 +482,7 @@ require(game:GetService("ServerStorage").Tests).run()
 
 It prints each failure and a total, and returns the report. Use a playtest, because edit mode caches old module versions. Restart `rojo serve` after changing `default.project.json`.
 
-Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
+Persistence specs use `tests/FakeStore.luau`, a simulated store with a manual clock, scripted failures and contention. It counts committed writes apart from requests, and can drop a write and deliver it late. All its servers share one clock, and it has no request budget. `Fencing` covers obsolete sessions and lost answers, `HandoffSeal` changes during an offer. `Lifecycle`, `Insurance`, `RaidCycle`, `Expiry`, `Boarding`, `Extraction`, `ExtractBoarding`, `Loot`, `Spawn`, `Stash` and `Markers` specs use `tests/FakeServer.luau`, which runs a cloned copy of the real services on that store. `ProfileDamage` loads malformed profiles through both and checks that the record is left as it was. `RaidBoard`, `RaidBoardReport`, `RaidBoardLate`, `RaidBoardRetry`, `RaidRanking` and `RaidBoardSchema` specs cover the matchmaking rules. `RaidBoardFuzz` runs seeded random operations and checks every rule after each. `RaidBoardSim` plays whole populations through `tests/BoardSim.luau` and prints the figures. They are a model with assumed travel and play times, not performance measurements. `BoardStore`, `BoardStoreFailure` and `BoardStoreLimits` specs run several servers on `tests/FakeMemory.luau`, a simulated hash map with latency, versions, expiry, lost answers and late writes. `BoardStoreFuzz` runs lobbies and raid servers on it with random faults and clocks a second apart, and checks that nothing the store called over ever returns. None of these specs touch real data stores or the running game. `Reach` specs build temporary parts and terrain 3,000 studs up and remove them. `Countdown` specs run the client refresh loops in real time on detached UI. Simulated failures print warnings, which are expected.
 
 Studio playtests save to `Profiles_Studio`. To use a separate profile, set the string attribute `TestProfileId` on `ServerStorage` before pressing Play, and remove it afterwards. Each player in a multi-client test gets their own profile under that id. A new id is a new player, so nothing ever needs clearing. The output shows the item and raid counts of each profile as it loads.
 
@@ -485,7 +518,7 @@ As of Milestone 4.3.1. Persistence limits are listed above.
 - A production data store. Currency is saved but nothing grants it.
 - Deletion on request: register the `User_{UserId}` key template for each store in Creator Hub before launch.
 - Squad spawning. Loot amounts that scale with population.
-- Weather, disaster effects and teleporting. Matchmaking has rules but no MemoryStore, search or live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
+- Weather, disaster effects and teleporting. Matchmaking has rules and storage but no search or live callers. Extraction vehicles, their sounds and cinematics: only signs and lamps exist. Timeline events only show messages.
 - The guard and its telegraphed patrol, combat and hit validation.
 - Final art for the resort (only a blockout exists), the yacht interior, loadout screen, occupation choice, crew, repairs, the shop.
 - Server-side movement checks. WalkSpeed is set on the humanoid, which the client can override.

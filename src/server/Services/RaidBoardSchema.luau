@@ -149,13 +149,13 @@ local function isBoard(value: unknown, pool: string): boolean
 	return true
 end
 
-local function copy(value: any): any
+function Schema.copy(value: any): any
 	if type(value) ~= "table" then
 		return value
 	end
 	local result = {}
 	for key, child in value do
-		result[key] = copy(child)
+		result[key] = Schema.copy(child)
 	end
 	return result
 end
@@ -165,7 +165,7 @@ function Schema.read(value: unknown, pool: string): Board?
 	if value == nil then
 		return { pool = pool, raids = {}, spent = {} }
 	end
-	return if isBoard(value, pool) then copy(value) else nil
+	return if isBoard(value, pool) then Schema.copy(value) else nil
 end
 
 return Schema
